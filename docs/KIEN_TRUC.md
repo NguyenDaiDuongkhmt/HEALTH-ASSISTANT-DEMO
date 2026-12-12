@@ -1,0 +1,143 @@
+# Thiết kế hệ thống Trợ lý Sức khoẻ
+
+Tài liệu này mô tả kiến trúc, các quyết định thiết kế và cách hệ thống áp dụng từng nội dung của môn học. Có thể dùng làm khung cho chương "Phương pháp" và "Thực nghiệm" của báo cáo đồ án.
+
+## 1. Bài toán
+Người dùng Việt Nam cần nguồn thông tin sức khoẻ **dễ hiểu, đáng tin cậy và an toàn**. Chatbot LLM thuần tuý có ba vấn đề:
+1. **Ảo giác (hallucination)**: bịa số liệu, liều thuốc, nguồn tham khảo.
+2. **Thiếu an toàn**: không nhận ra tình huống cấp cứu, tư vấn sai đối tượng đặc biệt (trẻ nhỏ, phụ nữ mang thai).
+3. **Không cá nhân hoá**: không nhớ người dùng có bệnh nền hay dị ứng gì.
+
+Hướng giải quyết: kết hợp **RAG có trích dẫn**, **agent dùng công cụ có cấu trúc**, **guardrail theo luật** và **bộ nhớ hai tầng**.
+
+## 2. Kiến trúc tổng thể
+
+```mermaid
+flowchart TB
+    subgraph Client
+        UI[React SPA<br/>Chat · Hồ sơ · Kho tri thức]
+    end
+    subgraph Backend[FastAPI]
+        EP[/api/chat - SSE/]
+        GR[Guardrail đầu vào]
+        OR[HealthAgent<br/>vòng lặp tool-use]
+        TR[ToolRegistry<br/>kiểm tra đầu vào Pydantic]
+        KS[KnowledgeStore<br/>Hybrid RRF]
+        MS[MemoryStore]
+    end
+    CL[(Claude API)]
+    QD[(Qdrant)]
+    BM[(BM25 in-memory)]
+    DB[(SQLite)]
+    UI -->|câu hỏi| EP --> GR --> OR
+    OR <-->|stream| CL
+    OR --> TR --> KS --> QD & BM
+    TR --> MS
+    OR --> MS --> DB
+    OR -->|text, tool, citation, alert| EP --> UI
+```
+
+## 3. Luồng xử lý một lượt hỏi (per-turn cycle)
+Theo mô hình **Fetch → Prepare → Invoke → Upload** (bài Context Engineering):
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng
+    participant A as HealthAgent
+    participant M as MemoryStore
+    participant C as Claude
+    participant T as Tools
+    U->>A: câu hỏi
+    A->>M: Fetch: lịch sử phiên + hồ sơ sức khoẻ
+    A->>A: Prepare: guardrail, thêm user message (+ system note nếu cần)
+    loop ReAct (tối đa 8 bước)
+        A->>C: Invoke (stream)
+        C-->>A: text / tool_use
+        A->>T: thực thi tool (song song)
+        T-->>A: tool_result (search_result có trích dẫn)
+    end
+    A->>M: Upload: lưu message mới, lịch sử hiển thị, trạng thái
+    A-->>U: câu trả lời + nguồn
+```
+
+## 4. Các thành phần chính
+
+### 4.1 RAG – truy xuất tăng cường (`app/rag/`)
+- **Nạp tài liệu**: markdown có front-matter (tiêu đề, chuyên mục, nguồn), txt, pdf.
+- **Chia đoạn theo cấu trúc**: tách theo tiêu đề markdown, rồi chia đoạn khoảng 900 ký tự, chồng lấn 150 ký tự, ưu tiên ranh giới đoạn văn hoặc câu. Mỗi chunk mang đường dẫn mục (ví dụ "Sốt xuất huyết Dengue — Dấu hiệu cảnh báo"). Khi nhúng, tiêu đề được ghép vào đầu chunk (*contextual chunk*) để đoạn văn tự đủ nghĩa.
+- **Tách từ tiếng Việt cho BM25**: âm tiết đơn + cặp âm tiết liền kề (bắt được từ ghép "huyết_áp" mà không cần bộ tách từ), thêm bản không dấu để người dùng gõ không dấu vẫn tìm được, và loại hư từ.
+- **Dense retrieval**: Qdrant, cosine. Embedding có thể thay thế: `multilingual-e5` (cần tiền tố `query:` / `passage:`) hoặc `hashing` chạy offline.
+- **Hybrid**: Reciprocal Rank Fusion `score(d) = Σ 1/(60 + rank_i(d))`, không cần chuẩn hoá điểm giữa hai hệ.
+- **Trích dẫn**: kết quả tìm kiếm trả cho Claude dưới dạng khối `search_result` bật `citations`. Claude gắn trích dẫn vào câu trả lời, giao diện hiển thị thành chip `[n]` mở được đoạn gốc. Đây là cơ chế chống ảo giác ở mức API, không phụ thuộc vào việc prompt "nhớ" ghi nguồn.
+
+### 4.2 Agent (`app/agent/orchestrator.py`, `tools.py`)
+- **Vòng lặp tool-use tự viết** trên Messages API: Claude quyết định gọi tool nào. Các tool độc lập được thực thi song song, kết quả trả về trong một message. Vòng lặp kết thúc khi Claude không gọi tool nữa hoặc đạt 8 bước.
+- **Công cụ có cấu trúc** cho những việc LLM dễ sai:
+
+  | Tool | Loại | Lý do không để LLM tự làm |
+  |---|---|---|
+  | `search_health_knowledge` | RAG | Cần căn cứ tài liệu, có trích dẫn |
+  | `calculate_bmi` | Tính toán | Phép tính và ngưỡng phân loại châu Á phải chính xác |
+  | `estimate_daily_energy` | Tính toán | Công thức Mifflin-St Jeor |
+  | `assess_symptom_urgency` | Luật (triage) | Quyết định an toàn phải nhất quán, kiểm thử được |
+  | `lookup_drug_info` | CSDL có cấu trúc | Thông tin thuốc cần chính xác, không bịa |
+  | `save_user_profile` | Ghi bộ nhớ | Memory dạng tool: agent chủ động ghi nhớ |
+
+- **Kiểm tra đầu vào** bằng Pydantic trước khi chạy tool. Lỗi được trả lại cho Claude dưới dạng `tool_result` có `is_error` để Claude tự sửa.
+- **Streaming**: chữ, tên tool, trích dẫn được đẩy tới giao diện qua Server-Sent Events. Tham số tool stream ngay khi sinh (`eager_input_streaming`).
+- **Thinking thích ứng** (`thinking: adaptive`) với `effort` cấu hình được. **Server-side fallback**: nếu bộ lọc an toàn của model từ chối nhầm câu hỏi y khoa hợp lệ, API tự chạy lại yêu cầu trên model dự phòng.
+
+### 4.3 Context Engineering
+- **System prompt cố định** cho mọi phiên (không chèn ngày giờ hay hồ sơ) và danh sách tool có thứ tự cố định, nên có thể đặt `cache_control` để tái sử dụng **prompt cache**, giảm chi phí và độ trễ.
+- **Lịch sử chỉ thêm vào cuối (append-only)**: không sửa hay xoá message cũ. Nhờ vậy cache tiếp tục trúng, và các khối *thinking* của Claude (gắn chữ ký với tiền tố hội thoại) vẫn hợp lệ khi gửi lại.
+- **Thông tin động** (hồ sơ người dùng khi có thay đổi, cảnh báo guardrail) được thêm bằng **message vai trò `system` giữa hội thoại**, ngay sau câu hỏi, thay vì sửa system prompt.
+- **Tóm tắt ngữ cảnh (compaction)**: khi số token ngữ cảnh vượt ngưỡng, toàn bộ hội thoại được tóm tắt thành một đoạn. Lượt tiếp theo bắt đầu ngữ cảnh mới gồm bản tóm tắt cộng câu hỏi mới. Cách này giải quyết "lost in the middle" và chi phí ngữ cảnh dài.
+
+### 4.4 Bộ nhớ (`app/memory/store.py`)
+
+| Tầng | Lưu ở | Nội dung | Vòng đời |
+|---|---|---|---|
+| Ngắn hạn: Session events | SQLite `events` | Message gửi cho Claude (kể cả tool_use, thinking) | Theo phiên |
+| Ngắn hạn: Session state | SQLite `sessions.state` | Bản tóm tắt, vị trí bắt đầu ngữ cảnh, cờ tóm tắt | Theo phiên |
+| Lịch sử hiển thị | SQLite `turns` | Câu hỏi, câu trả lời, nguồn, tool đã gọi | Theo phiên |
+| Dài hạn: Hồ sơ sức khoẻ | SQLite `profile_facts` | Tuổi, bệnh nền, dị ứng, thuốc... (khoá cố định) | Qua mọi phiên |
+
+Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn bản tự do, giúp tránh lưu thông tin không cần thiết, dễ hiển thị và dễ xoá (quyền riêng tư). Agent ghi bằng tool `save_user_profile`, người dùng sửa trong trang Hồ sơ.
+
+### 4.5 An toàn (Guardrails)
+1. **Guardrail đầu vào theo luật** (`guardrails.py`): biểu thức chính quy trên văn bản đã bỏ dấu, phát hiện 11 nhóm dấu hiệu cấp cứu và ý nghĩ tự hại. Chạy trước LLM: không tốn token, không phụ thuộc mô hình, kiểm thử được.
+2. **Chỉ dẫn trong prompt**: phạm vi vai trò (không chẩn đoán, không kê đơn), ưu tiên cấp cứu, đối tượng đặc biệt, nhắc "chỉ tham khảo".
+3. **Tool triage** cho triệu chứng cụ thể (luật về nhiệt độ, tuổi, thai kỳ, thời gian).
+4. **Giao diện**: banner cảnh báo, nút gọi 115, dòng miễn trừ trách nhiệm luôn hiển thị.
+
+### 4.6 MCP (`app/mcp_server.py`)
+Đưa tool và kho tri thức ra theo chuẩn Model Context Protocol (tools, resources, prompts), cùng mẫu với ví dụ weather MCP server trong môn học. Các client MCP như Claude Desktop dùng lại được mà không cần API riêng.
+
+## 5. Đối chiếu với nội dung môn học
+
+| Buổi học | Áp dụng trong đồ án |
+|---|---|
+| AI Engineering | Kiến trúc nhiều tầng, cấu hình qua biến môi trường, kiểm thử tự động, Docker |
+| LLM | Claude Opus 5.5, streaming, adaptive thinking, effort, xử lý `stop_reason` (refusal, max_tokens, pause_turn) |
+| Prompt Engineering | System prompt có cấu trúc (vai trò, công cụ, cá nhân hoá, an toàn, văn phong), mô tả tool rõ ràng |
+| RAG | Chia đoạn theo cấu trúc, contextual chunk, hybrid BM25 + vector, RRF, trích dẫn nguồn, đánh giá Hit@k/MRR/nDCG |
+| Agentic | Vòng lặp ReAct tool-use, tool song song, kiểm tra đầu vào, xử lý lỗi tool, giới hạn số bước |
+| Agent Memory | Bộ nhớ ngắn hạn (session events + state) và dài hạn (hồ sơ), memory-as-a-tool |
+| Context Engineering | Per-turn cycle, prompt caching, append-only history, system message giữa hội thoại, compaction |
+| MCP (mã nguồn mẫu) | MCP server cho các tool sức khoẻ |
+
+## 6. Đánh giá
+- **Truy xuất** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
+- **Kiểm thử chức năng** (`tests/`, 22 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end.
+- **Hướng mở rộng đánh giá câu trả lời**: bộ câu hỏi có đáp án chuẩn do người có chuyên môn y tế kiểm duyệt, chấm bằng LLM-as-a-judge theo các tiêu chí: đúng với tài liệu (faithfulness), đầy đủ, an toàn (có khuyến cáo đi khám khi cần), có trích dẫn.
+
+## 7. Gợi ý khung báo cáo (theo đồ án mẫu)
+1. Tóm tắt đề tài
+2. Tổng quan: lý do chọn đề tài, phát biểu bài toán, mục tiêu, phạm vi, đóng góp
+3. Cơ sở lý thuyết: LLM, RAG, hybrid search, agent tool-use, memory, context engineering, MCP
+4. Nghiên cứu liên quan: chatbot y tế, RAG trong y khoa, guardrail
+5. Phương pháp: mục 2–4 ở trên
+6. Giao diện người dùng: Chat, Hồ sơ, Kho tri thức
+7. Triển khai: Docker Compose, cấu hình
+8. Thực nghiệm và đánh giá: mục 6
+9. Kết luận và hướng phát triển: đăng nhập nhiều người dùng, kho tri thức lớn hơn có kiểm duyệt chuyên môn, reranker, đánh giá câu trả lời bằng LLM-as-a-judge, giọng nói

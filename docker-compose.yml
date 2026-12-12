@@ -1,0 +1,25 @@
+# Chạy toàn bộ hệ thống:  docker compose up --build   ->  http://localhost:8000
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports: ["6333:6333"]
+    volumes: [qdrant_data:/qdrant/storage]
+
+  app:
+    build: .
+    ports: ["8000:8000"]
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      KNOWLEDGE_DIR: /app/data/knowledge
+      DATABASE_PATH: /app/storage/health_assistant.db
+    volumes:
+      - app_storage:/app/storage
+      - ./data/knowledge:/app/data/knowledge
+    depends_on: [qdrant]
+
+volumes:
+  qdrant_data:
+  app_storage:
