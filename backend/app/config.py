@@ -1,0 +1,49 @@
+"""Cấu hình ứng dụng, đọc từ biến môi trường hoặc file .env."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
+
+    # --- Claude ---
+    claude_model: str = "claude-opus-5-5"
+    claude_effort: str = "medium"
+    claude_max_tokens: int = 16000
+    claude_enable_fallback: bool = True
+    max_agent_steps: int = 8  # số vòng gọi tool tối đa trong một lượt hỏi
+
+    # --- RAG ---
+    knowledge_dir: Path = BACKEND_DIR.parent / "data" / "knowledge"
+    qdrant_url: str = ""
+    qdrant_path: Path = BACKEND_DIR / "storage" / "qdrant"
+    qdrant_collection: str = "health_knowledge"
+    embedding_backend: str = "hashing"
+    embedding_model: str = "intfloat/multilingual-e5-small"
+    chunk_size: int = 900  # ký tự
+    chunk_overlap: int = 150
+    retrieval_top_k: int = 5
+
+    # --- Memory ---
+    database_path: Path = BACKEND_DIR / "storage" / "health_assistant.db"
+    compaction_threshold_tokens: int = 120_000
+
+    cors_origins: str = "http://localhost:5173"
+
+    def resolve(self) -> "Settings":
+        """Đường dẫn tương đối được hiểu theo thư mục backend/."""
+        for name in ("knowledge_dir", "qdrant_path", "database_path"):
+            p: Path = getattr(self, name)
+            if not p.is_absolute():
+                setattr(self, name, (BACKEND_DIR / p).resolve())
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings().resolve()

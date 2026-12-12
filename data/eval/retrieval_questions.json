@@ -1,0 +1,365 @@
+[
+ {
+  "id": 1,
+  "question": "Huyết áp bao nhiêu thì được coi là cao huyết áp?",
+  "relevant_docs": [
+   "tang-huyet-ap"
+  ]
+ },
+ {
+  "id": 2,
+  "question": "Cách đo huyết áp tại nhà cho chính xác",
+  "relevant_docs": [
+   "tang-huyet-ap"
+  ]
+ },
+ {
+  "id": 3,
+  "question": "Mỗi ngày nên ăn bao nhiêu muối?",
+  "relevant_docs": [
+   "dinh-duong-hop-ly",
+   "tang-huyet-ap"
+  ]
+ },
+ {
+  "id": 4,
+  "question": "Huyết áp đã ổn định thì có được tự ngưng thuốc không?",
+  "relevant_docs": [
+   "tang-huyet-ap"
+  ]
+ },
+ {
+  "id": 5,
+  "question": "Đường huyết lúc đói bao nhiêu là bị tiểu đường?",
+  "relevant_docs": [
+   "dai-thao-duong-type-2"
+  ]
+ },
+ {
+  "id": 6,
+  "question": "tien dai thao duong co chua khoi duoc khong",
+  "relevant_docs": [
+   "dai-thao-duong-type-2"
+  ]
+ },
+ {
+  "id": 7,
+  "question": "Bị hạ đường huyết thì xử trí thế nào?",
+  "relevant_docs": [
+   "dai-thao-duong-type-2"
+  ]
+ },
+ {
+  "id": 8,
+  "question": "Người tiểu đường chăm sóc bàn chân ra sao?",
+  "relevant_docs": [
+   "dai-thao-duong-type-2"
+  ]
+ },
+ {
+  "id": 9,
+  "question": "Dấu hiệu cảnh báo sốt xuất huyết chuyển nặng",
+  "relevant_docs": [
+   "sot-xuat-huyet"
+  ]
+ },
+ {
+  "id": 10,
+  "question": "Sốt xuất huyết có được uống ibuprofen không?",
+  "relevant_docs": [
+   "sot-xuat-huyet",
+   "su-dung-thuoc-an-toan"
+  ]
+ },
+ {
+  "id": 11,
+  "question": "Làm sao để diệt lăng quăng phòng muỗi vằn?",
+  "relevant_docs": [
+   "sot-xuat-huyet"
+  ]
+ },
+ {
+  "id": 12,
+  "question": "Trẻ 2 tháng tuổi sốt 38 độ có nguy hiểm không?",
+  "relevant_docs": [
+   "sot-o-tre-em"
+  ]
+ },
+ {
+  "id": 13,
+  "question": "Liều paracetamol hạ sốt cho trẻ em tính thế nào?",
+  "relevant_docs": [
+   "sot-o-tre-em"
+  ]
+ },
+ {
+  "id": 14,
+  "question": "Con bị co giật khi sốt cao phải làm gì?",
+  "relevant_docs": [
+   "sot-o-tre-em"
+  ]
+ },
+ {
+  "id": 15,
+  "question": "Phân biệt cảm cúm và cảm lạnh",
+  "relevant_docs": [
+   "cam-lanh-va-cum"
+  ]
+ },
+ {
+  "id": 16,
+  "question": "Bị cúm có cần uống kháng sinh không?",
+  "relevant_docs": [
+   "cam-lanh-va-cum",
+   "su-dung-thuoc-an-toan"
+  ]
+ },
+ {
+  "id": 17,
+  "question": "Ai nên tiêm vắc xin cúm hằng năm?",
+  "relevant_docs": [
+   "cam-lanh-va-cum",
+   "tiem-chung"
+  ]
+ },
+ {
+  "id": 18,
+  "question": "Cách pha oresol đúng cách cho trẻ bị tiêu chảy",
+  "relevant_docs": [
+   "tieu-chay-va-mat-nuoc"
+  ]
+ },
+ {
+  "id": 19,
+  "question": "Dấu hiệu mất nước nặng ở trẻ",
+  "relevant_docs": [
+   "tieu-chay-va-mat-nuoc"
+  ]
+ },
+ {
+  "id": 20,
+  "question": "Trẻ tiêu chảy có cần bổ sung kẽm không?",
+  "relevant_docs": [
+   "tieu-chay-va-mat-nuoc"
+  ]
+ },
+ {
+  "id": 21,
+  "question": "Ợ nóng ợ chua sau khi ăn là bệnh gì?",
+  "relevant_docs": [
+   "trao-nguoc-da-day-thuc-quan"
+  ]
+ },
+ {
+  "id": 22,
+  "question": "Vi khuẩn HP gây đau dạ dày điều trị thế nào",
+  "relevant_docs": [
+   "trao-nguoc-da-day-thuc-quan"
+  ]
+ },
+ {
+  "id": 23,
+  "question": "Đĩa ăn cân đối gồm những gì?",
+  "relevant_docs": [
+   "dinh-duong-hop-ly"
+  ]
+ },
+ {
+  "id": 24,
+  "question": "Một ngày nên uống bao nhiêu nước?",
+  "relevant_docs": [
+   "dinh-duong-hop-ly"
+  ]
+ },
+ {
+  "id": 25,
+  "question": "Cách ép tim ngoài lồng ngực cho người lớn",
+  "relevant_docs": [
+   "so-cuu-co-ban"
+  ]
+ },
+ {
+  "id": 26,
+  "question": "Bị bỏng nước sôi có nên bôi kem đánh răng không?",
+  "relevant_docs": [
+   "so-cuu-co-ban"
+  ]
+ },
+ {
+  "id": 27,
+  "question": "Trẻ nhỏ bị hóc dị vật xử lý thế nào?",
+  "relevant_docs": [
+   "so-cuu-co-ban"
+  ]
+ },
+ {
+  "id": 28,
+  "question": "Chảy máu cam nên ngửa đầu ra sau hay cúi về trước?",
+  "relevant_docs": [
+   "so-cuu-co-ban"
+  ]
+ },
+ {
+  "id": 29,
+  "question": "Nhận biết dấu hiệu đột quỵ sớm",
+  "relevant_docs": [
+   "dot-quy"
+  ]
+ },
+ {
+  "id": 30,
+  "question": "Người bị méo miệng yếu tay có nên chích máu đầu ngón tay?",
+  "relevant_docs": [
+   "dot-quy"
+  ]
+ },
+ {
+  "id": 31,
+  "question": "Dấu hiệu của bệnh trầm cảm",
+  "relevant_docs": [
+   "tram-cam-va-lo-au"
+  ]
+ },
+ {
+  "id": 32,
+  "question": "Lo âu kéo dài, tim đập nhanh, khó ngủ thì nên làm gì?",
+  "relevant_docs": [
+   "tram-cam-va-lo-au",
+   "giac-ngu"
+  ]
+ },
+ {
+  "id": 33,
+  "question": "Người lớn cần ngủ bao nhiêu tiếng mỗi đêm?",
+  "relevant_docs": [
+   "giac-ngu"
+  ]
+ },
+ {
+  "id": 34,
+  "question": "Mẹo cải thiện chứng mất ngủ",
+  "relevant_docs": [
+   "giac-ngu"
+  ]
+ },
+ {
+  "id": 35,
+  "question": "Thuốc cắt cơn hen và thuốc dự phòng khác nhau thế nào?",
+  "relevant_docs": [
+   "hen-phe-quan"
+  ]
+ },
+ {
+  "id": 36,
+  "question": "Cơn hen nặng có dấu hiệu gì?",
+  "relevant_docs": [
+   "hen-phe-quan"
+  ]
+ },
+ {
+  "id": 37,
+  "question": "Lịch tiêm chủng cho trẻ sơ sinh",
+  "relevant_docs": [
+   "tiem-chung"
+  ]
+ },
+ {
+  "id": 38,
+  "question": "Phản ứng sau tiêm vắc xin nào là nguy hiểm?",
+  "relevant_docs": [
+   "tiem-chung"
+  ]
+ },
+ {
+  "id": 39,
+  "question": "Bà bầu nên uống acid folic khi nào?",
+  "relevant_docs": [
+   "thai-ky-khoe-manh"
+  ]
+ },
+ {
+  "id": 40,
+  "question": "Dấu hiệu nguy hiểm khi mang thai",
+  "relevant_docs": [
+   "thai-ky-khoe-manh"
+  ]
+ },
+ {
+  "id": 41,
+  "question": "Mang thai có được ăn gỏi cá không?",
+  "relevant_docs": [
+   "thai-ky-khoe-manh"
+  ]
+ },
+ {
+  "id": 42,
+  "question": "Đau thắt lưng có nên nằm nghỉ hoàn toàn không?",
+  "relevant_docs": [
+   "dau-lung"
+  ]
+ },
+ {
+  "id": 43,
+  "question": "Đau lưng kèm bí tiểu có nguy hiểm không?",
+  "relevant_docs": [
+   "dau-lung"
+  ]
+ },
+ {
+  "id": 44,
+  "question": "Có nên dùng thuốc kháng sinh còn thừa không?",
+  "relevant_docs": [
+   "su-dung-thuoc-an-toan"
+  ]
+ },
+ {
+  "id": 45,
+  "question": "Thuốc gia truyền trị đau khớp có chứa corticoid không?",
+  "relevant_docs": [
+   "su-dung-thuoc-an-toan",
+   "dau-lung"
+  ]
+ },
+ {
+  "id": 46,
+  "question": "Mỗi tuần nên tập thể dục bao nhiêu phút?",
+  "relevant_docs": [
+   "van-dong-the-chat"
+  ]
+ },
+ {
+  "id": 47,
+  "question": "Trẻ em cần vận động bao lâu mỗi ngày?",
+  "relevant_docs": [
+   "van-dong-the-chat"
+  ]
+ },
+ {
+  "id": 48,
+  "question": "Sưng môi khó thở sau khi ăn tôm là bị gì?",
+  "relevant_docs": [
+   "di-ung-va-phan-ve"
+  ]
+ },
+ {
+  "id": 49,
+  "question": "Nổi mề đay ngứa khắp người nên làm gì?",
+  "relevant_docs": [
+   "di-ung-va-phan-ve"
+  ]
+ },
+ {
+  "id": 50,
+  "question": "Dấu hiệu tay chân miệng nặng ở trẻ",
+  "relevant_docs": [
+   "tay-chan-mieng"
+  ]
+ },
+ {
+  "id": 51,
+  "question": "Bệnh tay chân miệng lây qua đường nào?",
+  "relevant_docs": [
+   "tay-chan-mieng"
+  ]
+ }
+]
