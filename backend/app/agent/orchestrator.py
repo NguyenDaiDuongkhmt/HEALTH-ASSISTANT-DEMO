@@ -107,7 +107,7 @@ class HealthAgent:
         self.settings = settings
         self.tools = tools
         self.memory = memory
-        self.client = client or anthropic.AsyncAnthropic()
+        self.client = client or anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key.strip() or None)
         self._tool_defs = ToolRegistry.definitions()
         self._system = [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}]
 

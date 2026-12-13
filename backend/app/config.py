@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     # --- Claude ---
+    # Đọc từ .env; để trống thì SDK tự tìm biến môi trường hoặc thông tin `ant auth login`.
+    anthropic_api_key: str = ""
     claude_model: str = "claude-opus-5-5"
     claude_effort: str = "medium"
     claude_max_tokens: int = 16000
