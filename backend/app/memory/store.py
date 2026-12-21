@@ -9,6 +9,8 @@
   chứa id hồ sơ.
 - Bộ nhớ dài hạn (``profile_facts``): thông tin sức khoẻ của hồ sơ (ngày sinh, bệnh nền,
   dị ứng...) - tồn tại qua nhiều phiên, người dùng xem/sửa/xoá được.
+- Sổ khám bệnh (``visits``, ``medications``): các lần đi khám của từng hồ sơ, đơn thuốc kèm
+  giờ uống và ngày tái khám. ``reminders_sent`` ghi lại nhắc nhở đã gửi để không gửi trùng.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 PROFILE_KEYS = {
@@ -76,7 +78,52 @@ CREATE TABLE IF NOT EXISTS profile_facts (
     updated_at REAL NOT NULL,
     PRIMARY KEY (user_id, key)
 );
+CREATE TABLE IF NOT EXISTS visits (
+    id TEXT PRIMARY KEY,
+    patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+    visit_date TEXT NOT NULL,
+    place TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    followup_date TEXT NOT NULL DEFAULT '',
+    followup_time TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_visits_patient ON visits(patient_id, visit_date);
+CREATE TABLE IF NOT EXISTS medications (
+    id TEXT PRIMARY KEY,
+    visit_id TEXT NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    dose TEXT NOT NULL DEFAULT '',
+    times TEXT NOT NULL DEFAULT '[]',
+    meal TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL,
+    days INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_medications_visit ON medications(visit_id, position);
+CREATE TABLE IF NOT EXISTS reminders_sent (
+    key TEXT PRIMARY KEY,
+    sent_at REAL NOT NULL
+);
 """
+
+VISIT_FIELDS = ("visit_date", "place", "reason", "notes", "followup_date", "followup_time")
+MED_FIELDS = ("name", "dose", "times", "meal", "start_date", "days", "note")
+
+
+def medication_end(med: dict) -> date | None:
+    """Ngày cuối cùng còn uống thuốc; None = dùng lâu dài (không ghi số ngày)."""
+    if not med.get("days"):
+        return None
+    return date.fromisoformat(med["start_date"]) + timedelta(days=int(med["days"]) - 1)
+
+
+def medication_active(med: dict, day: date) -> bool:
+    start = date.fromisoformat(med["start_date"])
+    end = medication_end(med)
+    return start <= day and (end is None or day <= end)
 
 
 class _Result:
@@ -101,6 +148,17 @@ class MemoryStore:
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
         self._lock = threading.Lock()
+
+    def _write_many(self, statements: list[tuple[str, tuple]]) -> None:
+        """Chạy nhiều câu lệnh trong cùng một giao dịch (lỗi giữa chừng thì không ghi gì)."""
+        with self._lock:
+            try:
+                for sql, params in statements:
+                    self._conn.execute(sql, params)
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
 
     def _exec(self, sql: str, params: tuple = ()) -> "_Result":
         # Đọc hết kết quả TRONG lúc giữ khoá: kết nối SQLite dùng chung giữa các luồng, nếu
@@ -222,7 +280,7 @@ class MemoryStore:
         """Xoá hồ sơ cùng toàn bộ phiên trò chuyện và thông tin sức khoẻ của nó."""
         self._exec("DELETE FROM sessions WHERE user_id=?", (patient_id,))
         self._exec("DELETE FROM profile_facts WHERE user_id=?", (patient_id,))
-        self._exec("DELETE FROM patients WHERE id=?", (patient_id,))
+        self._exec("DELETE FROM patients WHERE id=?", (patient_id,))  # sổ khám bệnh xoá theo (CASCADE)
 
     # ---------------------------------------------------------------- profile
     def get_profile(self, user_id: str = "default") -> dict[str, str]:
@@ -247,6 +305,105 @@ class MemoryStore:
 
     def clear_profile(self, user_id: str = "default") -> None:
         self._exec("DELETE FROM profile_facts WHERE user_id=?", (user_id,))
+
+    # ------------------------------------------------------------ sổ khám bệnh
+    def _visit_statements(self, vid: str, data: dict) -> list[tuple[str, tuple]]:
+        stmts: list[tuple[str, tuple]] = [("DELETE FROM medications WHERE visit_id=?", (vid,))]
+        for i, m in enumerate(data.get("medications", [])):
+            stmts.append((
+                "INSERT INTO medications(id, visit_id, name, dose, times, meal, start_date, days, note, position) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("m_" + uuid.uuid4().hex[:16], vid, m["name"], m["dose"], json.dumps(m["times"]), m["meal"],
+                 m["start_date"] or data["visit_date"], int(m["days"]), m["note"], i),
+            ))
+        return stmts
+
+    def add_visit(self, patient_id: str, data: dict) -> dict:
+        vid = "v_" + uuid.uuid4().hex[:16]
+        self._write_many([
+            ("INSERT INTO visits(id, patient_id, visit_date, place, reason, notes, followup_date, followup_time, "
+             "created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+             (vid, patient_id, *(data[k] for k in VISIT_FIELDS), time.time())),
+            *self._visit_statements(vid, data),
+        ])
+        return self.get_visit(vid)  # type: ignore[return-value]
+
+    def update_visit(self, visit_id: str, data: dict) -> dict:
+        self._write_many([
+            ("UPDATE visits SET " + ", ".join(f"{k}=?" for k in VISIT_FIELDS) + " WHERE id=?",
+             (*(data[k] for k in VISIT_FIELDS), visit_id)),
+            *self._visit_statements(visit_id, data),
+        ])
+        return self.get_visit(visit_id)  # type: ignore[return-value]
+
+    def delete_visit(self, visit_id: str) -> None:
+        self._exec("DELETE FROM visits WHERE id=?", (visit_id,))
+
+    def _medications(self, visit_ids: list[str]) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {v: [] for v in visit_ids}
+        if not visit_ids:
+            return out
+        marks = ",".join("?" * len(visit_ids))
+        rows = self._exec(
+            f"SELECT * FROM medications WHERE visit_id IN ({marks}) ORDER BY position", tuple(visit_ids)
+        ).fetchall()
+        for r in rows:
+            m = {k: r[k] for k in ("id", *MED_FIELDS)}
+            m["times"] = json.loads(m["times"])
+            end = medication_end(m)
+            m["end_date"] = end.isoformat() if end else ""
+            out[r["visit_id"]].append(m)
+        return out
+
+    def get_visit(self, visit_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM visits WHERE id=?", (visit_id,)).fetchone()
+        if not row:
+            return None
+        v = dict(row)
+        v["medications"] = self._medications([visit_id])[visit_id]
+        return v
+
+    def list_visits(self, patient_id: str) -> list[dict]:
+        """Các lần khám, mới nhất trước, kèm đơn thuốc."""
+        rows = self._exec(
+            "SELECT * FROM visits WHERE patient_id=? ORDER BY visit_date DESC, created_at DESC", (patient_id,)
+        ).fetchall()
+        visits = [dict(r) for r in rows]
+        meds = self._medications([v["id"] for v in visits])
+        for v in visits:
+            v["medications"] = meds[v["id"]]
+        return visits
+
+    def care_items(self, day: date) -> tuple[list[dict], list[dict]]:
+        """Cho bộ nhắc lịch: (thuốc đang dùng ngày ``day``, lần khám có tái khám từ ``day`` trở đi).
+
+        Mỗi dòng kèm account_id, tên hồ sơ để gom nhắc nhở theo tài khoản.
+        """
+        rows = self._exec(
+            "SELECT m.*, v.patient_id, p.name AS patient_name, p.account_id FROM medications m "
+            "JOIN visits v ON v.id = m.visit_id JOIN patients p ON p.id = v.patient_id "
+            "WHERE m.start_date <= ?",
+            (day.isoformat(),),
+        ).fetchall()
+        meds = []
+        for r in rows:
+            m = dict(r)
+            m["times"] = json.loads(m["times"])
+            if m["times"] and medication_active(m, day):
+                meds.append(m)
+        visits = [dict(r) for r in self._exec(
+            "SELECT v.*, p.name AS patient_name, p.account_id FROM visits v JOIN patients p ON p.id = v.patient_id "
+            "WHERE v.followup_date >= ?",
+            (day.isoformat(),),
+        ).fetchall()]
+        return meds, visits
+
+    def reminder_sent(self, key: str) -> bool:
+        return self._exec("SELECT 1 FROM reminders_sent WHERE key=?", (key,)).fetchone() is not None
+
+    def mark_reminders_sent(self, keys: list[str]) -> None:
+        now = time.time()
+        self._write_many([("INSERT OR IGNORE INTO reminders_sent(key, sent_at) VALUES (?,?)", (k, now)) for k in keys])
 
 
 def age_from_birth_date(value: str, today: date | None = None) -> str | None:

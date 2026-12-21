@@ -23,8 +23,10 @@ from pydantic import BaseModel, Field
 from .agent.orchestrator import HealthAgent
 from .agent.tools import ToolRegistry
 from .auth import AuthError, AuthStore, User
+from .care import ParseError, VisitIn, parse_visit_text
 from .config import BACKEND_DIR, Settings, get_settings
 from .memory.store import PROFILE_KEYS, MemoryStore
+from .notify import Mailer, ReminderService
 from .rag.embeddings import build_embedder
 from .rag.ingest import SUPPORTED, chunk_document, read_document
 from .rag.store import KnowledgeStore
@@ -73,6 +75,23 @@ class Credentials(BaseModel):
     password: str = Field(max_length=256)
 
 
+class ParseRequest(BaseModel):
+    text: str = Field(min_length=3, max_length=2000)
+
+
+class EmailRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class CodeRequest(BaseModel):
+    code: str = Field(max_length=12)
+
+
+class NotifyPrefs(BaseModel):
+    notify_meds: bool
+    notify_followups: bool
+
+
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
     top_k: int = Field(default=5, ge=1, le=20)
@@ -97,8 +116,13 @@ class Services:
         self.auth = AuthStore(":memory:" if in_memory else settings.database_path, scrypt_n=settings.auth_scrypt_n)
         if not self.auth.ensure_admin(settings.admin_username, settings.admin_password):
             log.info("Chưa cấu hình ADMIN_USERNAME/ADMIN_PASSWORD: không có tài khoản quản trị kho tri thức")
-        self.tools = ToolRegistry(self.knowledge, self.memory, top_k=settings.retrieval_top_k)
+        self.tools = ToolRegistry(self.knowledge, self.memory, top_k=settings.retrieval_top_k,
+                                  timezone=settings.timezone)
         self.agent = HealthAgent(settings, self.tools, self.memory, client=client)
+        self.mailer = Mailer(settings)
+        self.reminders = ReminderService(settings, self.memory, self.auth, self.mailer)
+        if not self.mailer.configured:
+            log.info("Chưa cấu hình SMTP_USERNAME/SMTP_PASSWORD: email chạy chế độ thử (in ra log, không gửi đi)")
 
 
 def bearer_token(request: Request) -> str | None:
@@ -160,7 +184,9 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.svc = Services(settings, client=client, in_memory=in_memory)
+        app.state.svc.reminders.start()
         yield
+        await app.state.svc.reminders.stop()
         app.state.svc.knowledge.close()
 
     app = FastAPI(title="Trợ lý Sức khoẻ API", version="0.1.0", lifespan=lifespan)
@@ -186,6 +212,19 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         if not s or not p or p["account_id"] != user.id:
             raise HTTPException(404, "Không tìm thấy phiên")
         return s
+
+    def own_visit(request: Request, visit_id: str, user: User) -> dict:
+        v = svc(request).memory.get_visit(visit_id)
+        if not v:
+            raise HTTPException(404, "Không tìm thấy lần khám")
+        try:
+            own_patient(request, v["patient_id"], user)
+        except HTTPException:
+            raise HTTPException(404, "Không tìm thấy lần khám") from None
+        return v
+
+    def today(request: Request) -> date:
+        return svc(request).reminders.now().date()
 
     # ------------------------------------------------------------------ auth
     def auth_call(fn, *args):
@@ -309,6 +348,90 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         own_patient(request, patient_id, user)
         svc(request).memory.clear_profile(patient_id)
         return {"ok": True}
+
+    # ---------------------------------------------------------- sổ khám bệnh
+    @app.get("/api/patients/{patient_id}/visits", summary="Các lần khám của hồ sơ (kèm đơn thuốc)")
+    def list_visits(patient_id: str, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        return {"today": today(request).isoformat(), "visits": svc(request).memory.list_visits(patient_id)}
+
+    @app.post("/api/patients/{patient_id}/visits", summary="Thêm lần khám", status_code=201)
+    def add_visit(patient_id: str, body: VisitIn, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        return svc(request).memory.add_visit(patient_id, body.store_dict())
+
+    @app.put("/api/visits/{visit_id}", summary="Sửa lần khám (thay toàn bộ đơn thuốc)")
+    def update_visit(visit_id: str, body: VisitIn, request: Request, user: CurrentUser):
+        own_visit(request, visit_id, user)
+        return svc(request).memory.update_visit(visit_id, body.store_dict())
+
+    @app.delete("/api/visits/{visit_id}", summary="Xoá lần khám")
+    def delete_visit(visit_id: str, request: Request, user: CurrentUser):
+        own_visit(request, visit_id, user)
+        svc(request).memory.delete_visit(visit_id)
+        return {"ok": True}
+
+    @app.post("/api/patients/{patient_id}/visits/parse",
+              summary="Trích thông tin lần khám từ câu nói / câu gõ tự do (chỉ trả bản nháp, chưa lưu)")
+    async def parse_visit(patient_id: str, body: ParseRequest, request: Request, user: CurrentUser):
+        patient = own_patient(request, patient_id, user)
+        s = svc(request)
+        try:
+            draft = await parse_visit_text(s.agent.client, s.settings, body.text, patient["name"], today(request))
+        except ParseError as e:
+            raise HTTPException(502, str(e)) from None
+        return {"draft": draft}
+
+    # ------------------------------------------------------ email nhắc lịch
+    @app.get("/api/account/notifications", summary="Email và cài đặt nhắc lịch của tài khoản")
+    def get_notifications(request: Request, user: CurrentUser):
+        s = svc(request)
+        return {**s.auth.contact(user.id), "mail_configured": s.mailer.configured, "timezone": s.settings.timezone}
+
+    @app.put("/api/account/notifications", summary="Bật/tắt nhắc uống thuốc, nhắc tái khám")
+    def set_notifications(body: NotifyPrefs, request: Request, user: CurrentUser):
+        svc(request).auth.set_notify_prefs(user.id, body.notify_meds, body.notify_followups)
+        return get_notifications(request, user)
+
+    @app.post("/api/account/email", summary="Gửi mã xác minh tới email mới")
+    async def start_email(body: EmailRequest, request: Request, user: CurrentUser):
+        s = svc(request)
+        email, code = auth_call(s.auth.start_email_verification, user.id, body.email)
+        try:
+            await s.mailer.send(
+                email, f"Mã xác minh: {code}",
+                f"Xin chào {user.username},\n\nMã xác minh email của bạn trong Trợ lý Sức khoẻ là: {code}\n"
+                "Mã có hiệu lực trong 10 phút.\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.",
+            )
+        except Exception as e:
+            s.auth.cancel_email_verification(user.id)
+            log.error("Không gửi được email xác minh: %s", e)
+            raise HTTPException(502, "Không gửi được email. Kiểm tra lại địa chỉ, hoặc cấu hình SMTP của máy chủ.") from None
+        return {"pending_email": email, "mail_configured": s.mailer.configured}
+
+    @app.post("/api/account/email/verify", summary="Nhập mã xác minh")
+    def verify_email(body: CodeRequest, request: Request, user: CurrentUser):
+        auth_call(svc(request).auth.verify_email, user.id, body.code)
+        return get_notifications(request, user)
+
+    @app.delete("/api/account/email", summary="Gỡ email (ngừng nhận nhắc lịch)")
+    def remove_email(request: Request, user: CurrentUser):
+        svc(request).auth.remove_email(user.id)
+        return get_notifications(request, user)
+
+    @app.post("/api/account/notifications/test", summary="Gửi một email thử")
+    async def test_email(request: Request, user: CurrentUser):
+        s = svc(request)
+        email = s.auth.contact(user.id)["email"]
+        if not email:
+            raise HTTPException(409, "Bạn chưa xác minh email")
+        try:
+            await s.mailer.send(email, "✅ Email thử từ Trợ lý Sức khoẻ",
+                                "Bạn sẽ nhận nhắc uống thuốc và nhắc tái khám tại địa chỉ này.")
+        except Exception as e:
+            log.error("Không gửi được email thử: %s", e)
+            raise HTTPException(502, "Không gửi được email. Kiểm tra cấu hình SMTP của máy chủ.") from None
+        return {"ok": True, "mail_configured": s.mailer.configured}
 
     # ------------------------------------------------------------- knowledge
     @app.get("/api/knowledge/documents")

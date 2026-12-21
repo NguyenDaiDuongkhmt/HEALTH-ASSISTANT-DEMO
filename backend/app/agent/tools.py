@@ -10,10 +10,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from ..care import care_summary
 from ..memory.store import PROFILE_KEYS, MemoryStore
 from ..rag.store import KnowledgeStore
 from ..rag.text import normalize, strip_accents
@@ -55,6 +58,10 @@ class SymptomInput(BaseModel):
 
 class DrugInput(BaseModel):
     drug_name: str = Field(min_length=2, max_length=80)
+
+
+class CareInput(BaseModel):
+    pass
 
 
 class ProfileInput(BaseModel):
@@ -205,7 +212,9 @@ def drug_info(name: str) -> dict | None:
 
 # ------------------------------------------------------------------ registry
 class ToolRegistry:
-    def __init__(self, knowledge: KnowledgeStore, memory: MemoryStore, user_id: str = "default", top_k: int = 5):
+    def __init__(self, knowledge: KnowledgeStore, memory: MemoryStore, user_id: str = "default", top_k: int = 5,
+                 timezone: str = "Asia/Ho_Chi_Minh"):
+        self.tz = ZoneInfo(timezone)
         self.knowledge = knowledge
         self.memory = memory
         self.user_id = user_id
@@ -217,6 +226,7 @@ class ToolRegistry:
             "assess_symptom_urgency": (SymptomInput, self._urgency),
             "lookup_drug_info": (DrugInput, self._drug),
             "save_user_profile": (ProfileInput, self._save_profile),
+            "get_care_records": (CareInput, self._care),
         }
 
     # ---- definitions sent to Claude (thứ tự cố định để prompt cache ổn định)
@@ -276,6 +286,14 @@ class ToolRegistry:
                 "khi người dùng chỉ hỏi chung chung. Mỗi lần gọi lưu một khoá; giá trị mới ghi đè giá trị cũ, "
                 "vì vậy với danh sách (ví dụ nhiều bệnh nền) hãy ghi đầy đủ cả giá trị cũ còn đúng.",
                 "input_schema": schema(ProfileInput),
+            },
+            {
+                "name": "get_care_records",
+                "description": "Đọc sổ khám bệnh của hồ sơ đang tư vấn: thuốc đang dùng theo đơn (tên, liều, giờ "
+                "uống, ngày hết thuốc), lịch tái khám sắp tới và các lần khám gần đây (ngày, nơi khám, chẩn "
+                "đoán, lời dặn). Dùng khi người dùng hỏi về lịch uống thuốc, lịch tái khám, lần khám trước, "
+                "hoặc trước khi tư vấn thuốc/triệu chứng để kiểm tra thuốc đang dùng và tương tác thuốc.",
+                "input_schema": schema(CareInput),
             },
         ]
         for t in tools:
@@ -345,6 +363,14 @@ class ToolRegistry:
                 "Không có trong CSDL thuốc",
             )
         return ToolOutput(json.dumps(r, ensure_ascii=False), f"Thông tin thuốc: {r['thuoc']}", data=r)
+
+    def _care(self, a: CareInput, user_id: str) -> ToolOutput:
+        visits = self.memory.list_visits(user_id)
+        if not visits:
+            return ToolOutput("Sổ khám bệnh của hồ sơ này chưa có lần khám nào.", "Sổ khám bệnh trống")
+        r = care_summary(visits, datetime.now(self.tz).date())
+        return ToolOutput(json.dumps(r, ensure_ascii=False),
+                          f"Đọc sổ khám bệnh: {len(r['thuoc_dang_dung'])} thuốc đang dùng", data=r)
 
     def _save_profile(self, a: ProfileInput, user_id: str) -> ToolOutput:
         self.memory.set_profile_fact(a.key, a.value, user_id)

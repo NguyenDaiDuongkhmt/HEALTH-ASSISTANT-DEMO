@@ -65,6 +65,7 @@ class FakeClient:
         self.script = list(script)
         self.requests: list[dict] = []
         self.created: list[dict] = []
+        self.create_replies: list[str] = []  # nội dung trả về lần lượt cho messages.create (vd JSON)
         outer = self
 
         class _Messages:
@@ -76,7 +77,8 @@ class FakeClient:
 
             async def create(self, **kwargs):
                 outer.created.append(kwargs)
-                return message([{"type": "text", "text": "- Tóm tắt: người dùng hỏi về sốt."}])
+                text = outer.create_replies.pop(0) if outer.create_replies else "- Tóm tắt: người dùng hỏi về sốt."
+                return message([{"type": "text", "text": text}])
 
         self.messages = _Messages()
         self.beta = SimpleNamespace(messages=_Messages())

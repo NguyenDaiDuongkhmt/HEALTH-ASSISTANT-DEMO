@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, streamChat, RELATION_LABELS, type ChatEvent, type Patient } from '../api'
 import { MessageView, type UIMessage } from './Message'
+import VoiceButton from './VoiceButton'
 
 const SUGGESTIONS = [
   'Dấu hiệu nào cho thấy sốt xuất huyết chuyển nặng?',
@@ -154,6 +155,9 @@ export default function ChatView({ patient, sessionId, onSessionChange, onTurnFi
             }
           }}
         />
+        {!busy && (
+          <VoiceButton onText={(t) => setInput((x) => (x ? x.trimEnd() + ' ' : '') + t)} onError={(m) => alert(m)} />
+        )}
         {busy ? (
           <button type="button" className="send stop" onClick={() => abortRef.current?.abort()}>
             Dừng

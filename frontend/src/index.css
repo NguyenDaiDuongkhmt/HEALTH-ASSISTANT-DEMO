@@ -1327,3 +1327,392 @@ td.src {
   text-decoration: underline;
   font-size: 0.9rem;
 }
+
+/* ---------- giọng nói ---------- */
+.voice-btn {
+  border: 1.5px solid var(--line);
+  background: var(--panel);
+  color: var(--brand-ink);
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  align-self: center;
+}
+.voice-btn:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.voice-btn.big {
+  width: 56px;
+  height: 56px;
+}
+.voice-btn.big svg {
+  width: 26px;
+  height: 26px;
+}
+.voice-btn.listening {
+  background: var(--danger);
+  border-color: var(--danger);
+  animation: voice-pulse 1.4s ease-out infinite;
+}
+.voice-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: #fff;
+}
+@keyframes voice-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(180, 35, 24, 0.45); }
+  100% { box-shadow: 0 0 0 14px rgba(180, 35, 24, 0); }
+}
+
+/* ---------- sổ khám bệnh ---------- */
+.care-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.care-card h3,
+.quick-add h3,
+.settings-card h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+.big-date {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 4px 0;
+}
+.countdown {
+  color: var(--brand-ink);
+  font-weight: 600;
+  margin: 0;
+}
+.med-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.med-timeline li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.med-timeline li.past {
+  opacity: 0.5;
+}
+.slot-time {
+  font-weight: 700;
+  color: var(--brand-ink);
+  background: var(--brand-soft);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.slot-med {
+  display: block;
+}
+.slot-med small {
+  color: var(--muted);
+}
+.quick-add {
+  margin-bottom: 18px;
+}
+.quick-add .muted {
+  margin-top: 0;
+}
+.quick-input {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.quick-input textarea {
+  flex: 1;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  resize: vertical;
+  font: inherit;
+}
+.quick-input textarea:focus {
+  outline: none;
+  border-color: var(--brand);
+}
+.email-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--warn-soft);
+  border: 1px solid #f3dfb5;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-top: 14px;
+}
+.visit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.visit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+.visit-actions {
+  display: flex;
+  gap: 12px;
+}
+.danger-link {
+  color: var(--danger) !important;
+}
+.visit-reason {
+  margin: 6px 0 0;
+  font-weight: 500;
+}
+.visit-notes {
+  margin: 4px 0 0;
+}
+.visit-meds {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.visit-meds li {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.visit-meds li span,
+.visit-meds li small {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.visit-meds li.done {
+  opacity: 0.6;
+}
+.visit-followup {
+  margin: 10px 0 0;
+  color: var(--brand-ink);
+}
+.visit-editor .heard {
+  background: var(--brand-soft);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-style: italic;
+}
+.visit-editor .heard span {
+  font-style: normal;
+  font-weight: 600;
+  margin-right: 4px;
+}
+.draft-questions {
+  background: var(--warn-soft);
+  border: 1px solid #f3dfb5;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.draft-questions ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.med-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--panel);
+}
+.med-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.profile-grid .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.profile-grid .field > span {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.time-chips > button {
+  border: 1.5px solid var(--line);
+  background: var(--panel);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.9rem;
+}
+.time-chips > button.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.add-time {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.add-time input {
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+.add-time button {
+  border: 0;
+  background: none;
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+.add-time button:disabled {
+  opacity: 0.4;
+}
+.add-med {
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+
+/* ---------- email & nhắc lịch ---------- */
+.email-card .muted {
+  margin-top: 0;
+}
+.email-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.email-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.email-form label span {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.email-form input {
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 1rem;
+}
+.email-form input:focus {
+  outline: none;
+  border-color: var(--brand);
+}
+.email-form p {
+  margin: 0;
+}
+.email-form .actions {
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.code-input {
+  font-size: 1.6rem !important;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  max-width: 260px;
+}
+.dev-note {
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+.skip {
+  display: block;
+  margin: 18px auto 0;
+}
+.settings-card {
+  margin-top: 16px;
+}
+.email-current {
+  margin: 0 0 6px;
+}
+.verified {
+  color: var(--brand-ink);
+  font-size: 0.85rem;
+  margin-left: 6px;
+}
+.switch-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.switch-row input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--brand);
+}
+.switch-row span {
+  display: flex;
+  flex-direction: column;
+}
+.switch-row small {
+  color: var(--muted);
+}
+.small-note {
+  font-size: 0.82rem;
+  margin-bottom: 0;
+}
+.med-card .profile-grid {
+  border: 0;
+  padding: 0;
+  margin-top: 8px;
+  background: none;
+}
+.profile-grid .field.wide {
+  grid-column: 1 / -1;
+}
+.page .actions .ghost,
+.page .ghost.add-med {
+  border-radius: 8px;
+  padding: 8px 16px;
+}
+.care-grid .card,
+.visit-list .card {
+  margin-top: 0;
+}
+.care-grid {
+  margin-bottom: 0;
+}
+@media (max-width: 760px) {
+  .quick-input {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quick-input .voice-btn {
+    align-self: center;
+  }
+}

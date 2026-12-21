@@ -12,11 +12,14 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 |---|---|
 | Đăng ký, đăng nhập | Mỗi người có tài khoản riêng; lịch sử trò chuyện và hồ sơ sức khoẻ tách biệt. Tên đăng nhập trùng bị từ chối. Mật khẩu chỉ lưu dạng băm scrypt có salt; sai 5 lần liên tiếp thì tạm khoá 5 phút. |
 | Hỏi đáp có trích dẫn (RAG) | Tìm kiếm hybrid (vector + BM25) trên kho tri thức. Claude trích dẫn đoạn tài liệu đã dùng, giao diện hiện chip `[1]` để mở xem nguồn. |
-| Agent dùng công cụ | Claude tự quyết định gọi 6 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ. |
+| Agent dùng công cụ | Claude tự quyết định gọi 7 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ, đọc sổ khám bệnh. |
 | Guardrail an toàn | Bộ luật phát hiện dấu hiệu cấp cứu (đột quỵ, đau ngực, phản vệ...) và ý nghĩ tự hại, chạy trước khi gọi LLM, hiện cảnh báo và nút gọi 115. |
 | Bộ nhớ ngắn hạn | Lịch sử từng phiên trò chuyện (SQLite), tự tóm tắt khi ngữ cảnh quá dài. |
 | Nhiều hồ sơ | Một tài khoản tạo nhiều hồ sơ (bản thân, con, bố mẹ...). Tạo hồ sơ bằng các câu hỏi từng bước (giới tính, ngày sinh, mang thai, hút thuốc, tăng huyết áp, tiểu đường, dị ứng, thuốc đang dùng); câu hỏi thay đổi theo tuổi và giới tính. Mỗi hồ sơ có lịch sử trò chuyện riêng. |
 | Bộ nhớ dài hạn | Thông tin sức khoẻ của từng hồ sơ dùng chung cho mọi phiên của hồ sơ đó; tuổi tự tính từ ngày sinh. Claude được cho biết đang tư vấn cho ai (chính người dùng hay người thân). Người dùng xem, sửa, xoá được. |
+| Sổ khám bệnh | Mỗi hồ sơ lưu các lần khám: ngày khám, nơi khám, chẩn đoán, lời dặn, đơn thuốc (giờ uống, trước/sau ăn, số ngày) và ngày tái khám. Trang tổng quan cho thấy thuốc cần uống hôm nay và lần tái khám sắp tới. |
+| Nhập bằng giọng nói | Bấm micro rồi kể lại lần khám, ví dụ "ngày 21/12 khám bệnh, mỗi ngày uống 5 viên, hẹn tái khám 30/12". Claude trích thông tin bằng structured outputs (JSON schema) thành bản nháp; người dùng kiểm tra, bổ sung rồi mới lưu. Ô chat cũng có micro. Dùng Web Speech API của Chrome/Edge. |
+| Nhắc lịch qua email | Sau khi đăng ký/đăng nhập, ứng dụng hỏi email (xác minh bằng mã 6 số). Backend có bộ nhắc chạy nền, gửi email đúng giờ uống thuốc (gom mọi hồ sơ cùng giờ vào một email) và nhắc tái khám lúc 8:00 hôm trước và 6:30 sáng hôm đó. Gửi qua SMTP (Gmail); chưa cấu hình thì in email ra log. |
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
 | Quản lý kho tri thức (chỉ quản trị viên) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |
@@ -50,12 +53,14 @@ backend/
   app/
     agent/        orchestrator.py (vòng lặp agent), tools.py, guardrails.py, prompts.py, drug_db.py
     rag/          text.py (tách từ tiếng Việt, chia đoạn), embeddings.py, store.py (Qdrant + BM25 + RRF), ingest.py
-    memory/       store.py (phiên, lịch sử, hồ sơ sức khoẻ, SQLite)
+    memory/       store.py (phiên, lịch sử, hồ sơ sức khoẻ, sổ khám bệnh, SQLite)
+    care.py       kiểm tra dữ liệu lần khám, trích thông tin từ lời kể bằng Claude (structured outputs)
+    notify.py     gửi email (SMTP) và bộ nhắc uống thuốc / tái khám chạy nền
     main.py       FastAPI: các endpoint REST và SSE
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
-  tests/                      22 test (dùng Claude giả lập, không tốn phí API)
-frontend/src/                 React: ChatView, Message, ProfileView, KnowledgeView
+  tests/                      30 test (dùng Claude giả lập, không tốn phí API)
+frontend/src/                 React: ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá
 docs/                         tài liệu kiến trúc, kết quả đánh giá
@@ -94,6 +99,20 @@ npm run dev
 ```
 
 Mở http://localhost:5173 (Vite tự chuyển tiếp `/api` sang backend).
+
+### 4. Gửi email nhắc lịch thật (tuỳ chọn)
+Chưa cấu hình thì ứng dụng chạy **chế độ thử**: email và mã xác minh được in ra cửa sổ đang chạy backend. Muốn gửi thật bằng Gmail:
+
+1. Chọn một tài khoản Gmail dùng để gửi, bật **Xác minh 2 bước**.
+2. Vào https://myaccount.google.com/apppasswords, tạo **Mật khẩu ứng dụng** (16 ký tự).
+3. Thêm vào `backend/.env` rồi khởi động lại backend:
+
+```
+SMTP_USERNAME=tai-khoan-gui@gmail.com
+SMTP_PASSWORD=mat-khau-ung-dung-16-ky-tu
+```
+
+Nhắc lịch được gửi từ backend, nên backend phải đang chạy vào giờ nhắc. Lần nhắc rơi vào lúc backend tắt sẽ bị bỏ qua.
 
 ### Chạy bằng Docker (Qdrant server + ứng dụng)
 
@@ -158,10 +177,17 @@ Khai báo trong `claude_desktop_config.json`:
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | trống | Tài khoản quản trị viên, tạo sẵn khi backend khởi động (mật khẩu ≥ 8 ký tự). Chỉ tài khoản này thấy mục Kho tri thức và tải lên/xoá tài liệu. Người đăng ký qua web không thể thành quản trị viên |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | trống | Tài khoản gửi email nhắc lịch (Gmail + mật khẩu ứng dụng). Trống thì in email ra log |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `587` | Máy chủ SMTP (cổng 465 thì dùng SSL) |
+| `TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ tính giờ uống thuốc và tái khám |
+| `APP_URL` | `http://localhost:5173` | Đường dẫn ghi trong email nhắc |
+| `REMINDERS_ENABLED` | `true` | Bật/tắt bộ nhắc chạy nền |
 | `AUTH_SCRYPT_N` | `131072` | Độ khó khi băm mật khẩu (scrypt, luỹ thừa của 2) |
 
 ## Giới hạn
 - Kho tri thức mẫu gồm 20 chủ đề phổ thông do nhóm biên soạn từ hướng dẫn của Bộ Y tế, WHO và các hiệp hội chuyên ngành. Cần được chuyên gia y tế rà soát trước khi dùng thực tế.
 - Bộ câu hỏi đánh giá do nhóm tự đặt nên trùng từ vựng nhiều với tài liệu; kết quả BM25 vì thế có thể cao hơn thực tế.
 - Guardrail dựa trên luật từ khoá: nhanh và chắc chắn, nhưng có thể bỏ sót cách diễn đạt lạ. Claude là lớp bảo vệ thứ hai.
+- Nhắc lịch chạy trong tiến trình backend, kiểm tra mỗi phút. Backend tắt vào giờ nhắc thì lần đó bị bỏ qua (trễ quá 30 phút với thuốc). Muốn nhắc tin cậy cần chạy backend trên máy chủ luôn bật.
+- Nhận dạng giọng nói dùng Web Speech API: chỉ có trên Chrome/Edge, cần mạng, có thể nghe nhầm tên thuốc. Vì vậy thông tin trích ra luôn được hiển thị để người dùng kiểm tra trước khi lưu.
 - Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Chỉ có một tài khoản quản trị, khai báo bằng `ADMIN_USERNAME`/`ADMIN_PASSWORD` trong `.env`; chưa có trang quản lý quyền.

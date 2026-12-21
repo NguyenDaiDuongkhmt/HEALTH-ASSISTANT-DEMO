@@ -14,6 +14,7 @@ dependencies = [
     "pypdf>=4.0",
     "python-multipart>=0.0.9",
     "mcp[cli]>=1.2.0",
+    "tzdata>=2024.1",  # dữ liệu múi giờ cho zoneinfo (Windows không có sẵn)
 ]
 
 [project.optional-dependencies]

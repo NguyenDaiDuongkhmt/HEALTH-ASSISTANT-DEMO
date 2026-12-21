@@ -51,6 +51,44 @@ export const RELATION_LABELS: Record<Relation, string> = {
   other: 'Người thân khác',
 }
 
+export type Meal = '' | 'Trước ăn' | 'Sau ăn' | 'Trong bữa ăn'
+
+export interface Medication {
+  id?: string
+  name: string
+  dose: string
+  times: string[] // "HH:MM"
+  meal: Meal
+  start_date: string // YYYY-MM-DD, rỗng = ngày khám
+  days: number // 0 = không ghi số ngày
+  note: string
+  end_date?: string
+}
+
+export interface Visit {
+  id?: string
+  visit_date: string
+  place: string
+  reason: string
+  notes: string
+  followup_date: string
+  followup_time: string
+  medications: Medication[]
+}
+
+export interface VisitDraft extends Visit {
+  questions: string[]
+}
+
+export interface NotifySettings {
+  email: string
+  pending_email: string
+  notify_meds: boolean
+  notify_followups: boolean
+  mail_configured: boolean
+  timezone: string
+}
+
 export interface SessionInfo {
   id: string
   title: string
@@ -110,6 +148,10 @@ async function json<T>(res: Response): Promise<T> {
       detail = (await res.json()).detail ?? detail
     } catch {
       /* bỏ qua */
+    }
+    // Lỗi kiểm tra dữ liệu của FastAPI: [{msg: "Value error, Ngày tái khám phải sau ngày khám", ...}]
+    if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') {
+      detail = detail[0].msg.replace(/^Value error, /, '')
     }
     throw new ApiError(res.status, typeof detail === 'string' ? detail : 'Dữ liệu nhập chưa hợp lệ')
   }
@@ -198,6 +240,50 @@ export const api = {
       body: JSON.stringify({ values }),
     }).then((r) => json<{ values: Record<string, string> }>(r)),
   clearProfile: (patientId: string) => authFetch(`/api/patients/${patientId}/profile`, { method: 'DELETE' }).then((r) => json(r)),
+
+  visits: (patientId: string) =>
+    authFetch(`/api/patients/${patientId}/visits`).then((r) => json<{ today: string; visits: Visit[] }>(r)),
+  addVisit: (patientId: string, visit: Visit) =>
+    authFetch(`/api/patients/${patientId}/visits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(visit),
+    }).then((r) => json<Visit>(r)),
+  updateVisit: (id: string, visit: Visit) =>
+    authFetch(`/api/visits/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(visit),
+    }).then((r) => json<Visit>(r)),
+  deleteVisit: (id: string) => authFetch(`/api/visits/${id}`, { method: 'DELETE' }).then((r) => json(r)),
+  parseVisit: (patientId: string, text: string) =>
+    authFetch(`/api/patients/${patientId}/visits/parse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    }).then((r) => json<{ draft: VisitDraft }>(r)).then((r) => r.draft),
+
+  notifications: () => authFetch('/api/account/notifications').then((r) => json<NotifySettings>(r)),
+  setNotifications: (notify_meds: boolean, notify_followups: boolean) =>
+    authFetch('/api/account/notifications', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notify_meds, notify_followups }),
+    }).then((r) => json<NotifySettings>(r)),
+  sendEmailCode: (email: string) =>
+    authFetch('/api/account/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    }).then((r) => json<{ pending_email: string; mail_configured: boolean }>(r)),
+  verifyEmail: (code: string) =>
+    authFetch('/api/account/email/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    }).then((r) => json<NotifySettings>(r)),
+  removeEmail: () => authFetch('/api/account/email', { method: 'DELETE' }).then((r) => json<NotifySettings>(r)),
+  testEmail: () => authFetch('/api/account/notifications/test', { method: 'POST' }).then((r) => json<{ ok: boolean; mail_configured: boolean }>(r)),
 
   documents: () =>
     authFetch('/api/knowledge/documents').then((r) =>

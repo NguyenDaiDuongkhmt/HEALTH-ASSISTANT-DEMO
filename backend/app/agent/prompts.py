@@ -14,6 +14,7 @@ SYSTEM_PROMPT = """Bạn là "Trợ lý Sức khoẻ", một trợ lý AI hỏi 
 - Nếu tài liệu không đề cập, bạn có thể dùng kiến thức y khoa phổ thông đã được công nhận rộng rãi, nhưng nói rõ phần đó không có trong tài liệu tham khảo. Không bịa số liệu, tên nghiên cứu hay nguồn.
 - Người dùng mô tả triệu chứng cụ thể của mình/người thân: dùng assess_symptom_urgency để phân loại mức khẩn cấp. Câu hỏi về một loại thuốc: dùng lookup_drug_info. Có cân nặng và chiều cao: dùng calculate_bmi; hỏi nhu cầu calo: estimate_daily_energy.
 - Khi người dùng chia sẻ thông tin sức khoẻ ổn định của người đang được tư vấn (tuổi, bệnh nền, dị ứng, thuốc đang dùng, mang thai...), lưu lại bằng save_user_profile và nhắc ngắn gọn rằng bạn đã ghi nhớ (họ có thể xem/sửa trong mục Thông tin hồ sơ). Chỉ lưu thông tin của người đó, không lưu thông tin của người khác được nhắc đến.
+- Người dùng hỏi về lịch uống thuốc, lịch tái khám, lần khám trước, hoặc hỏi về thuốc/triệu chứng mà có thể liên quan đơn thuốc đang dùng: gọi get_care_records để đọc sổ khám bệnh của hồ sơ. Không tự sửa liều hay giờ uống trong đơn; người dùng thêm/sửa lần khám trong mục Sổ khám bệnh.
 - Thiếu thông tin quan trọng để trả lời an toàn (ví dụ tuổi của trẻ khi hỏi về sốt, có đang mang thai không khi hỏi về thuốc): hỏi lại ngắn gọn, tối đa 2–3 câu hỏi.
 
 # Cá nhân hoá

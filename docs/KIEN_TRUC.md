@@ -125,12 +125,19 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - **Quản trị viên** là một tài khoản tạo sẵn lúc khởi động từ `ADMIN_USERNAME`/`ADMIN_PASSWORD` trong `.env` (cột `users.is_admin`). Đăng ký qua web luôn tạo người dùng thường; tên quản trị viên bị giữ chỗ nên không ai đăng ký trùng được. Chỉ quản trị viên gọi được các API kho tri thức (xem, tìm thử, tải lên, xoá); người khác nhận 403.
 - Mọi API (trừ đăng ký/đăng nhập/health) yêu cầu header `Authorization: Bearer <token>`. Phiên trò chuyện và hồ sơ gắn với `user_id`; truy cập phiên của người khác trả về 404.
 
+### 4.8 Sổ khám bệnh, nhập bằng giọng nói và nhắc lịch (`app/care.py`, `app/notify.py`)
+- **Dữ liệu**: bảng `visits` (ngày khám, nơi khám, chẩn đoán, lời dặn, ngày/giờ tái khám) gắn với hồ sơ, bảng `medications` gắn với lần khám (tên, liều, danh sách giờ uống `HH:MM`, trước/sau ăn, ngày bắt đầu = ngày khám, số ngày; 0 = dùng lâu dài). Xoá hồ sơ thì xoá luôn sổ khám (khoá ngoại `ON DELETE CASCADE`).
+- **Nhập bằng giọng nói**: trình duyệt chuyển giọng nói thành chữ (Web Speech API, `vi-VN`). Backend gửi đoạn chữ cho Claude kèm ngày hôm nay và một **JSON schema** (`output_config.format`, structured outputs), nên câu trả lời luôn đúng cấu trúc: ngày khám, đơn thuốc, ngày tái khám và tối đa 3 câu hỏi về thông tin còn thiếu. Prompt quy định cách hiểu "sáng/trưa/tối", "ngày 2 lần", ngày không ghi năm, và cấm tự bịa tên thuốc hay liều. Kết quả được kiểm tra lại ở server (bỏ ngày/giờ sai định dạng) và chỉ là **bản nháp**: người dùng sửa rồi mới lưu, vì nhận dạng giọng nói dễ nghe nhầm.
+- **Trợ lý đọc sổ khám**: tool `get_care_records` trả về thuốc đang dùng, lịch tái khám sắp tới và các lần khám gần đây, để Claude trả lời "hôm nay mẹ uống thuốc gì" và kiểm tra tương tác thuốc khi tư vấn.
+- **Email**: người dùng nhập email, nhận mã 6 số (hết hạn sau 10 phút, sai tối đa 5 lần, gửi lại sau 60 giây; chỉ lưu SHA-256 của mã). Chỉ email đã xác minh mới nhận nhắc lịch, tránh gửi thư tới địa chỉ của người khác.
+- **Bộ nhắc** (`ReminderService`): một tác vụ asyncio chạy cùng backend, mỗi phút một lần. Thuốc: tới giờ uống (trễ tối đa 30 phút) thì gom mọi thuốc cùng giờ của mọi hồ sơ trong tài khoản vào một email. Tái khám: 8:00 ngày hôm trước và 6:30 sáng ngày tái khám. Mỗi nhắc nhở có khoá riêng (ví dụ `med:<id>:<ngày>:<giờ>`) lưu trong `reminders_sent`, nên không gửi trùng kể cả khi khởi động lại; gửi lỗi thì chưa đánh dấu để phút sau thử lại. Giờ tính theo `TIMEZONE`.
+
 ## 5. Đối chiếu với nội dung môn học
 
 | Buổi học | Áp dụng trong đồ án |
 |---|---|
 | AI Engineering | Kiến trúc nhiều tầng, cấu hình qua biến môi trường, kiểm thử tự động, Docker |
-| LLM | Claude Opus 5.5, streaming, adaptive thinking, effort, xử lý `stop_reason` (refusal, max_tokens, pause_turn) |
+| LLM | Claude Opus 5.5, streaming, adaptive thinking, effort, structured outputs (JSON schema) để trích thông tin lần khám, xử lý `stop_reason` (refusal, max_tokens, pause_turn) |
 | Prompt Engineering | System prompt có cấu trúc (vai trò, công cụ, cá nhân hoá, an toàn, văn phong), mô tả tool rõ ràng |
 | RAG | Chia đoạn theo cấu trúc, contextual chunk, hybrid BM25 + vector, RRF, trích dẫn nguồn, đánh giá Hit@k/MRR/nDCG |
 | Agentic | Vòng lặp ReAct tool-use, tool song song, kiểm tra đầu vào, xử lý lỗi tool, giới hạn số bước |
@@ -140,7 +147,7 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 
 ## 6. Đánh giá
 - **Truy xuất** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
-- **Kiểm thử chức năng** (`tests/`, 22 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end.
+- **Kiểm thử chức năng** (`tests/`, 30 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
 - **Hướng mở rộng đánh giá câu trả lời**: bộ câu hỏi có đáp án chuẩn do người có chuyên môn y tế kiểm duyệt, chấm bằng LLM-as-a-judge theo các tiêu chí: đúng với tài liệu (faithfulness), đầy đủ, an toàn (có khuyến cáo đi khám khi cần), có trích dẫn.
 
 ## 7. Gợi ý khung báo cáo (theo đồ án mẫu)

@@ -43,6 +43,20 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
 
+    # --- Email nhắc lịch (SMTP) ---
+    # Gmail: smtp.gmail.com, cổng 587, SMTP_USERNAME là địa chỉ Gmail, SMTP_PASSWORD là
+    # "Mật khẩu ứng dụng" 16 ký tự (không phải mật khẩu Gmail). Để trống SMTP_USERNAME thì
+    # chạy chế độ thử: email không gửi đi mà in ra cửa sổ chạy backend.
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # mặc định = SMTP_USERNAME
+    smtp_from_name: str = "Trợ lý Sức khoẻ"
+    reminders_enabled: bool = True
+    timezone: str = "Asia/Ho_Chi_Minh"  # giờ uống thuốc / tái khám tính theo múi giờ này
+    app_url: str = "http://localhost:5173"  # đường dẫn trong email nhắc
+
     cors_origins: str = "http://localhost:5173"
 
     def resolve(self) -> "Settings":

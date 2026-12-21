@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, auth, RELATION_LABELS, type Patient, type SessionInfo } from './api'
 import AuthView from './components/AuthView'
+import CareView from './components/CareView'
 import ChatView from './components/ChatView'
+import EmailSetup from './components/EmailSetup'
 import KnowledgeView from './components/KnowledgeView'
 import ProfileView from './components/ProfileView'
 import ProfileWizard from './components/ProfileWizard'
 
-type Tab = 'chat' | 'profile' | 'knowledge'
+type Tab = 'chat' | 'care' | 'profile' | 'settings' | 'knowledge'
 
 export default function App() {
   // undefined = đang kiểm tra token, null = chưa đăng nhập
@@ -34,6 +36,21 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
   useEffect(() => {
     api.me().then((u) => setIsAdmin(u.is_admin)).catch(() => setIsAdmin(false))
   }, [])
+
+  // Hỏi email nhận nhắc lịch ngay sau khi đăng ký / đăng nhập (một lần; bấm "Để sau" thì thôi)
+  const emailAskedKey = `health-assistant-email-asked:${username}`
+  const [hasEmail, setHasEmail] = useState<boolean | null>(null)
+  const [askEmail, setAskEmail] = useState(false)
+  useEffect(() => {
+    api.notifications().then((n) => {
+      setHasEmail(!!n.email)
+      if (!n.email && !localStorage.getItem(emailAskedKey)) setAskEmail(true)
+    }).catch(() => setHasEmail(null))
+  }, [emailAskedKey])
+  const finishEmailStep = () => {
+    localStorage.setItem(emailAskedKey, '1')
+    setAskEmail(false)
+  }
 
   const activeKey = `health-assistant-patient:${username}`
   const [tab, setTab] = useState<Tab>('chat')
@@ -105,6 +122,9 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
   }
 
   if (patients === null) return <div className="auth-page"><span className="spinner" /></div>
+  if (askEmail) {
+    return <EmailSetup mode="onboarding" username={username} onDone={finishEmailStep} onChanged={(n) => setHasEmail(!!n.email)} />
+  }
   // Chưa có hồ sơ nào, hoặc đang tạo hồ sơ mới: hiện các câu hỏi tạo hồ sơ
   if (creating || (!active && !wizardDismissed)) {
     const close = () => {
@@ -181,8 +201,14 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
           <button className={tab === 'chat' ? 'active' : ''} onClick={() => { setTab('chat'); setMenuOpen(false) }}>
             💬 Trò chuyện
           </button>
+          <button className={tab === 'care' ? 'active' : ''} onClick={() => { setTab('care'); setMenuOpen(false) }}>
+            📋 Sổ khám bệnh
+          </button>
           <button className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setMenuOpen(false) }}>
             🩺 Thông tin hồ sơ
+          </button>
+          <button className={tab === 'settings' ? 'active' : ''} onClick={() => { setTab('settings'); setMenuOpen(false) }}>
+            🔔 Nhắc lịch & email
           </button>
           {isAdmin && (
             <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
@@ -233,6 +259,12 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
             onChanged={(p) => setPatients((list) => (list ?? []).map((x) => (x.id === p.id ? p : x)))}
             onDeleted={deleted}
           />
+        )}
+        {tab === 'care' && (
+          <CareView key={active.id} patient={active} hasEmail={hasEmail} onOpenSettings={() => setTab('settings')} />
+        )}
+        {tab === 'settings' && (
+          <EmailSetup mode="settings" username={username} onChanged={(n) => setHasEmail(!!n.email)} />
         )}
         {tab === 'knowledge' && isAdmin && <KnowledgeView />}
       </main>

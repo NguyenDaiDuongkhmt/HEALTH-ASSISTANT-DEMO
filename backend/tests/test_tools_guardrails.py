@@ -33,7 +33,7 @@ def test_guardrails():
 def test_registry_definitions_are_valid():
     defs = ToolRegistry.definitions()
     names = [d["name"] for d in defs]
-    assert len(names) == len(set(names)) == 6
+    assert len(names) == len(set(names)) == 7
     for d in defs:
         assert d["input_schema"]["type"] == "object"
         assert d["input_schema"]["additionalProperties"] is False
