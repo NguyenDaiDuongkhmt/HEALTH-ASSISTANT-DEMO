@@ -19,6 +19,7 @@ def test_api_end_to_end(settings):
         assert http.get("/api/sessions").status_code == 401  # chưa đăng nhập
         token = http.post("/api/auth/register", json={"username": "an_nguyen", "password": "matkhau1"}).json()["token"]
         http.headers["Authorization"] = f"Bearer {token}"
+        assert http.get("/api/auth/me").json()["is_admin"] is True  # an_nguyen là quản trị viên
 
         # Tạo hồ sơ (như sau khi hoàn tất các câu hỏi khi tạo hồ sơ)
         assert http.get("/api/patients").json()["patients"] == []
@@ -112,7 +113,14 @@ def test_auth_flow(settings):
         ok = http.post("/api/auth/login", json={"username": "binh", "password": "bimat123"})
         assert ok.status_code == 200
         h = {"Authorization": f"Bearer {ok.json()['token']}"}
-        assert http.get("/api/auth/me", headers=h).json() == {"username": "binh"}
+        assert http.get("/api/auth/me", headers=h).json() == {"username": "binh", "is_admin": False}
+
+        # người dùng thường không quản lý được kho tri thức
+        assert http.get("/api/knowledge/documents", headers=h).status_code == 403
+        assert http.post("/api/knowledge/search", json={"query": "sốt"}, headers=h).status_code == 403
+        assert http.post("/api/knowledge/upload", files={"file": ("a.md", b"# A")}, headers=h).status_code == 403
+        assert http.delete("/api/knowledge/documents/hen-phe-quan", headers=h).status_code == 403
+        assert http.post("/api/knowledge/reindex", headers=h).status_code == 403
 
         # dữ liệu tách biệt giữa các tài khoản
         pid = http.post("/api/patients", json={"name": "Bình", "relation": "self"}, headers=h).json()["id"]
@@ -135,3 +143,18 @@ def test_auth_flow(settings):
             http.post("/api/auth/login", json={"username": "chi", "password": "sai"})
         locked = http.post("/api/auth/login", json={"username": "chi", "password": "bimat456"})
         assert locked.status_code == 429
+
+
+def test_concurrent_requests_do_not_mix_results(settings):
+    """Trình duyệt gọi nhiều API cùng lúc; kết quả truy vấn SQLite không được lẫn vào nhau."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        token = http.post("/api/auth/register", json={"username": "an_nguyen", "password": "matkhau1"}).json()["token"]
+        h = {"Authorization": f"Bearer {token}"}
+        pid = http.post("/api/patients", json={"name": "An", "relation": "self"}, headers=h).json()["id"]
+        calls = [("/api/auth/me", None), ("/api/patients", None), ("/api/sessions", {"patient_id": pid}),
+                 (f"/api/patients/{pid}/profile", None)] * 50
+        with ThreadPoolExecutor(16) as pool:
+            codes = list(pool.map(lambda c: http.get(c[0], params=c[1], headers=h).status_code, calls))
+        assert set(codes) == {200}

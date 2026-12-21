@@ -29,6 +29,12 @@ function initials(name: string) {
 }
 
 function MainApp({ username, onLogout }: { username: string; onLogout: () => void }) {
+  // Chỉ quản trị viên (ADMIN_USERNAMES ở backend) mới thấy mục Kho tri thức
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => {
+    api.me().then((u) => setIsAdmin(u.is_admin)).catch(() => setIsAdmin(false))
+  }, [])
+
   const activeKey = `health-assistant-patient:${username}`
   const [tab, setTab] = useState<Tab>('chat')
   const [patients, setPatients] = useState<Patient[] | null>(null)
@@ -155,9 +161,11 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
           <button className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setMenuOpen(false) }}>
             🩺 Thông tin hồ sơ
           </button>
-          <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
-            📚 Kho tri thức
-          </button>
+          {isAdmin && (
+            <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
+              📚 Kho tri thức <span className="admin-badge">Quản trị</span>
+            </button>
+          )}
         </nav>
         <div className="history-title">Lịch sử của {active.name}</div>
         <ul className="history">
@@ -203,7 +211,7 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
             onDeleted={deleted}
           />
         )}
-        {tab === 'knowledge' && <KnowledgeView />}
+        {tab === 'knowledge' && isAdmin && <KnowledgeView />}
       </main>
     </div>
   )

@@ -18,7 +18,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Nhiều hồ sơ | Một tài khoản tạo nhiều hồ sơ (bản thân, con, bố mẹ...). Tạo hồ sơ bằng các câu hỏi từng bước (giới tính, ngày sinh, mang thai, hút thuốc, tăng huyết áp, tiểu đường, dị ứng, thuốc đang dùng); câu hỏi thay đổi theo tuổi và giới tính. Mỗi hồ sơ có lịch sử trò chuyện riêng. |
 | Bộ nhớ dài hạn | Thông tin sức khoẻ của từng hồ sơ dùng chung cho mọi phiên của hồ sơ đó; tuổi tự tính từ ngày sinh. Claude được cho biết đang tư vấn cho ai (chính người dùng hay người thân). Người dùng xem, sửa, xoá được. |
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
-| Quản lý kho tri thức | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
+| Quản lý kho tri thức (chỉ quản trị viên) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |
 | Đánh giá | Bộ 51 câu hỏi có nhãn, đo Hit@k, Recall@k, MRR, nDCG@k cho 3 chế độ truy xuất. |
 
@@ -157,10 +157,11 @@ Khai báo trong `claude_desktop_config.json`:
 | `EMBEDDING_BACKEND` | `hashing` | `hashing` hoặc `sentence-transformers` |
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |
+| `ADMIN_USERNAMES` | trống | Tên đăng nhập của quản trị viên, cách nhau bởi dấu phẩy. Chỉ họ thấy mục Kho tri thức và tải lên/xoá tài liệu |
 | `AUTH_SCRYPT_N` | `131072` | Độ khó khi băm mật khẩu (scrypt, luỹ thừa của 2) |
 
 ## Giới hạn
 - Kho tri thức mẫu gồm 20 chủ đề phổ thông do nhóm biên soạn từ hướng dẫn của Bộ Y tế, WHO và các hiệp hội chuyên ngành. Cần được chuyên gia y tế rà soát trước khi dùng thực tế.
 - Bộ câu hỏi đánh giá do nhóm tự đặt nên trùng từ vựng nhiều với tài liệu; kết quả BM25 vì thế có thể cao hơn thực tế.
 - Guardrail dựa trên luật từ khoá: nhanh và chắc chắn, nhưng có thể bỏ sót cách diễn đạt lạ. Claude là lớp bảo vệ thứ hai.
-- Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Mọi người dùng đã đăng nhập đều có quyền thêm/xoá tài liệu trong kho tri thức (chưa phân quyền quản trị).
+- Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Quản trị viên được khai báo bằng biến `ADMIN_USERNAMES` trong `.env`, chưa có trang quản lý quyền.

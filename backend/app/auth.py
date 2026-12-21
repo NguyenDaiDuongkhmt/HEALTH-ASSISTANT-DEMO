@@ -87,6 +87,19 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class _Result:
+    """Kết quả truy vấn đã đọc xong (thay cho sqlite3.Cursor)."""
+
+    def __init__(self, rows: list[sqlite3.Row]):
+        self._rows = rows
+
+    def fetchone(self) -> sqlite3.Row | None:
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list[sqlite3.Row]:
+        return self._rows
+
+
 class AuthStore:
     def __init__(self, db_path: Path | str, *, scrypt_n: int = SCRYPT_N):
         if str(db_path) != ":memory:":
@@ -101,11 +114,14 @@ class AuthStore:
         self._dummy_hash = hash_password(secrets.token_hex(8), n=scrypt_n)
         self._failed: dict[str, list[float]] = {}
 
-    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+    def _exec(self, sql: str, params: tuple = ()) -> "_Result":
+        # Đọc hết kết quả TRONG lúc giữ khoá: kết nối SQLite dùng chung giữa các luồng, nếu
+        # đọc sau khi nhả khoá thì một truy vấn song song có thể làm hỏng kết quả đang đọc.
         with self._lock:
             cur = self._conn.execute(sql, params)
+            rows = cur.fetchall()
             self._conn.commit()
-            return cur
+            return _Result(rows)
 
     # ------------------------------------------------------------- register
     def register(self, username: str, password: str) -> User:

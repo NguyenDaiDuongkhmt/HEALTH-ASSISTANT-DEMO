@@ -79,6 +79,19 @@ CREATE TABLE IF NOT EXISTS profile_facts (
 """
 
 
+class _Result:
+    """Kết quả truy vấn đã đọc xong (thay cho sqlite3.Cursor)."""
+
+    def __init__(self, rows: list[sqlite3.Row]):
+        self._rows = rows
+
+    def fetchone(self) -> sqlite3.Row | None:
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list[sqlite3.Row]:
+        return self._rows
+
+
 class MemoryStore:
     def __init__(self, db_path: Path | str):
         if str(db_path) != ":memory:":
@@ -89,11 +102,14 @@ class MemoryStore:
         self._conn.executescript(_SCHEMA)
         self._lock = threading.Lock()
 
-    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+    def _exec(self, sql: str, params: tuple = ()) -> "_Result":
+        # Đọc hết kết quả TRONG lúc giữ khoá: kết nối SQLite dùng chung giữa các luồng, nếu
+        # đọc sau khi nhả khoá thì một truy vấn song song có thể làm hỏng kết quả đang đọc.
         with self._lock:
             cur = self._conn.execute(sql, params)
+            rows = cur.fetchall()
             self._conn.commit()
-            return cur
+            return _Result(rows)
 
     # --------------------------------------------------------------- sessions
     def create_session(self, user_id: str = "default", session_id: str | None = None) -> str:

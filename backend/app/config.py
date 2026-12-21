@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # --- Đăng nhập ---
     # Độ khó scrypt khi băm mật khẩu (luỹ thừa của 2; càng lớn càng chậm và khó dò)
     auth_scrypt_n: int = 2**17
+    # Tài khoản quản trị (cách nhau bởi dấu phẩy): chỉ những tài khoản này được quản lý kho tri thức
+    admin_usernames: str = ""
+
+    def is_admin(self, username: str) -> bool:
+        admins = {u.strip().lower() for u in self.admin_usernames.split(",") if u.strip()}
+        return username.strip().lower() in admins
 
     cors_origins: str = "http://localhost:5173"
 

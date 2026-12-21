@@ -1223,3 +1223,13 @@ td.src {
     font-size: 1.55rem;
   }
 }
+.admin-badge {
+  margin-left: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--brand-ink);
+  background: var(--brand-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+  vertical-align: middle;
+}

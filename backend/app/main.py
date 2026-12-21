@@ -117,6 +117,16 @@ def current_user(request: Request) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def admin_user(request: Request, user: CurrentUser) -> User:
+    """Dependency: chỉ tài khoản quản trị (ADMIN_USERNAMES trong .env) mới qua được."""
+    if not request.app.state.svc.settings.is_admin(user.username):
+        raise HTTPException(403, "Chỉ quản trị viên mới được quản lý kho tri thức")
+    return user
+
+
+AdminUser = Annotated[User, Depends(admin_user)]
+
+
 def describe_patient(patient: dict) -> str:
     """Câu cho Claude biết hồ sơ đang trò chuyện là của ai."""
     name, rel = patient["name"], patient["relation"]
@@ -205,8 +215,8 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"ok": True}
 
     @app.get("/api/auth/me", summary="Người dùng hiện tại")
-    def me(user: CurrentUser):
-        return {"username": user.username}
+    def me(request: Request, user: CurrentUser):
+        return {"username": user.username, "is_admin": svc(request).settings.is_admin(user.username)}
 
     # ------------------------------------------------------------------ chat
     @app.post("/api/chat", summary="Hỏi đáp (Server-Sent Events)")
@@ -300,17 +310,17 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
 
     # ------------------------------------------------------------- knowledge
     @app.get("/api/knowledge/documents")
-    def documents(request: Request, user: CurrentUser):
+    def documents(request: Request, user: AdminUser):
         kb = svc(request).knowledge
         return {"documents": kb.documents(), "chunks": kb.size, "embedder": kb.embedder.name}
 
     @app.post("/api/knowledge/search", summary="Thử truy xuất (không gọi LLM)")
-    def search(body: SearchRequest, request: Request, user: CurrentUser):
+    def search(body: SearchRequest, request: Request, user: AdminUser):
         hits = svc(request).knowledge.search(body.query, body.top_k, body.mode)
         return [{**h.to_dict(), "dense_rank": h.dense_rank, "sparse_rank": h.sparse_rank} for h in hits]
 
     @app.post("/api/knowledge/upload", summary="Thêm tài liệu (.md, .txt, .pdf)")
-    async def upload(request: Request, user: CurrentUser, file: UploadFile = File(...)):
+    async def upload(request: Request, user: AdminUser, file: UploadFile = File(...)):
         s = svc(request)
         name = Path(file.filename or "").name
         suffix = Path(name).suffix.lower()
@@ -333,7 +343,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"doc_id": stem, "chunks": len(chunks)}
 
     @app.delete("/api/knowledge/documents/{doc_id}")
-    def delete_document(doc_id: str, request: Request, user: CurrentUser):
+    def delete_document(doc_id: str, request: Request, user: AdminUser):
         s = svc(request)
         removed = s.knowledge.delete_document(doc_id)
         for suffix in SUPPORTED:
@@ -343,7 +353,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"removed_chunks": removed}
 
     @app.post("/api/knowledge/reindex", summary="Lập chỉ mục lại toàn bộ thư mục tri thức")
-    def reindex(request: Request, user: CurrentUser):
+    def reindex(request: Request, user: AdminUser):
         s = svc(request)
         n = s.knowledge.ingest_directory(s.settings.knowledge_dir, s.settings.chunk_size, s.settings.chunk_overlap)
         return {"chunks": n}
