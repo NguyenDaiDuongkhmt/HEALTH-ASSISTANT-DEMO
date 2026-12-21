@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, auth } from '../api'
 
 type Mode = 'login' | 'register'
@@ -11,6 +11,12 @@ export default function AuthView({ onLoggedIn }: { onLoggedIn: (username: string
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPw, setShowPw] = useState(false)
+  // Máy chủ có đặt SIGNUP_CODE thì đăng ký phải nhập mã mời
+  const [inviteRequired, setInviteRequired] = useState(false)
+  const [invite, setInvite] = useState('')
+  useEffect(() => {
+    api.authConfig().then((c) => setInviteRequired(c.invite_required)).catch(() => {})
+  }, [])
   const [usernameError, setUsernameError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,10 +67,11 @@ export default function AuthView({ onLoggedIn }: { onLoggedIn: (username: string
       }
       if (password.length < 6) return setError('Mật khẩu phải có ít nhất 6 ký tự.')
       if (password !== confirm) return setError('Mật khẩu nhập lại không khớp.')
+      if (inviteRequired && !invite.trim()) return setError('Vui lòng nhập mã mời.')
     }
     setBusy(true)
     try {
-      const r = mode === 'login' ? await api.login(username.trim(), password) : await api.register(username.trim(), password)
+      const r = mode === 'login' ? await api.login(username.trim(), password) : await api.register(username.trim(), password, invite.trim())
       auth.setToken(r.token)
       onLoggedIn(r.username)
     } catch (err) {
@@ -132,6 +139,13 @@ export default function AuthView({ onLoggedIn }: { onLoggedIn: (username: string
           <label>
             Nhập lại mật khẩu
             <input type={showPw ? 'text' : 'password'} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          </label>
+        )}
+
+        {mode === 'register' && inviteRequired && (
+          <label>
+            Mã mời
+            <input value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" placeholder="Mã do người quản lý ứng dụng cung cấp" />
           </label>
         )}
 

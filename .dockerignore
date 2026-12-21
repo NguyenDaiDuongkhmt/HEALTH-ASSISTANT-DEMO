@@ -4,4 +4,4 @@
 **/storage
 frontend/dist
 .git
-backend/.env
+**/.env

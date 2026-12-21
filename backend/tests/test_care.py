@@ -205,3 +205,43 @@ def test_smtp_errors_are_explained(settings, monkeypatch):
         monkeypatch.setattr(smtplib, "SMTP", NoNetwork)
         r = http.post("/api/account/email", json={"email": "an@gmail.com"}, headers=h)
         assert r.status_code == 502 and "Không kết nối được tới smtp.gmail.com" in r.json()["detail"]
+
+
+def test_parse_without_api_key_gives_clear_error(settings):
+    """Không có khoá API: SDK ném TypeError lúc gửi request; API phải báo lỗi rõ ràng thay vì 500."""
+
+    class NoKeyClient(FakeClient):
+        def __init__(self):
+            super().__init__([])
+
+            async def create(**kwargs):
+                raise TypeError('"Could not resolve authentication method. Expected one of api_key, auth_token"')
+
+            self.beta.messages.create = create
+            self.messages.create = create
+
+    with TestClient(create_app(settings, client=NoKeyClient())) as http:
+        h = login(http)
+        pid = http.post("/api/patients", json={"name": "An", "relation": "self"}, headers=h).json()["id"]
+        r = http.post(f"/api/patients/{pid}/visits/parse", json={"text": "ngày 21/12 đi khám"}, headers=h)
+        assert r.status_code == 502 and "ANTHROPIC_API_KEY" in r.json()["detail"]
+
+
+def test_invite_code_and_daily_ai_limit(settings):
+    settings.signup_code, settings.daily_ai_limit = "UIT2026", 2
+    client = FakeClient([])
+    client.create_replies.extend(['{"visit_date": "", "medications": [], "questions": []}'] * 3)
+    with TestClient(create_app(settings, client=client)) as http:
+        assert http.get("/api/auth/config").json() == {"invite_required": True}
+        body = {"username": "an_nguyen", "password": "matkhau1"}
+        assert http.post("/api/auth/register", json=body).status_code == 403
+        assert http.post("/api/auth/register", json={**body, "invite_code": "sai"}).status_code == 403
+        r = http.post("/api/auth/register", json={**body, "invite_code": "UIT2026"})
+        assert r.status_code == 201
+        h = {"Authorization": f"Bearer {r.json()['token']}"}
+        pid = http.post("/api/patients", json={"name": "An", "relation": "self"}, headers=h).json()["id"]
+        codes = [http.post(f"/api/patients/{pid}/visits/parse", json={"text": "ngày 21/12 đi khám"}, headers=h).status_code
+                 for _ in range(3)]
+        assert codes == [200, 200, 429]
+        r = http.post("/api/chat", json={"message": "chào", "patient_id": pid}, headers=h)
+        assert r.status_code == 429 and "hết 2 lượt" in r.json()["detail"]

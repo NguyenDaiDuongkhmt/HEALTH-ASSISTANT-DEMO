@@ -254,6 +254,10 @@ async def parse_visit_text(client: Any, settings: Settings, text: str, patient: 
         raise ParseError("Không kết nối được tới dịch vụ AI. Vui lòng kiểm tra mạng và thử lại.") from None
     except anthropic.APIError as e:
         raise ParseError(f"Dịch vụ AI gặp lỗi: {getattr(e, 'message', e)}") from None
+    except TypeError as e:  # SDK không tìm thấy khoá API nào
+        if "authentication" not in str(e):
+            raise
+        raise ParseError("Máy chủ chưa có khoá Claude API (ANTHROPIC_API_KEY).") from None
     if resp.stop_reason == "refusal":
         raise ParseError("Không xử lý được nội dung này. Bạn hãy nhập thông tin vào biểu mẫu.")
     if resp.stop_reason == "max_tokens":

@@ -59,7 +59,7 @@ backend/
     main.py       FastAPI: các endpoint REST và SSE
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
-  tests/                      30 test (dùng Claude giả lập, không tốn phí API)
+  tests/                      33 test (dùng Claude giả lập, không tốn phí API)
 frontend/src/                 React: ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá
@@ -123,6 +123,9 @@ SMTP_PASSWORD=mat-khau-ung-dung-16-ky-tu
 ```
 
 Nhắc lịch được gửi từ backend, nên backend phải đang chạy vào giờ nhắc. Lần nhắc rơi vào lúc backend tắt sẽ bị bỏ qua.
+
+### Đưa lên Internet (ai có link cũng mở được)
+Xem hướng dẫn từng bước trong [docs/TRIEN_KHAI.md](docs/TRIEN_KHAI.md): triển khai lên Railway từ GitHub, gắn ổ đĩa `/data` để giữ dữ liệu, có https (micro trên điện thoại dùng được), bộ nhắc lịch chạy 24/7. Khi công khai nên đặt `SIGNUP_CODE` (mã mời) và `DAILY_AI_LIMIT` (giới hạn lượt hỏi AI mỗi ngày) để không bị người lạ dùng hết tiền API.
 
 ### Chạy bằng Docker (Qdrant server + ứng dụng)
 
@@ -192,6 +195,8 @@ Khai báo trong `claude_desktop_config.json`:
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ tính giờ uống thuốc và tái khám |
 | `APP_URL` | `http://localhost:5173` | Đường dẫn ghi trong email nhắc |
 | `REMINDERS_ENABLED` | `true` | Bật/tắt bộ nhắc chạy nền |
+| `SIGNUP_CODE` | trống | Mã mời; khác rỗng thì phải nhập đúng mã mới đăng ký được |
+| `DAILY_AI_LIMIT` | `0` | Số lượt hỏi AI tối đa mỗi tài khoản mỗi ngày; `0` = không giới hạn |
 | `AUTH_SCRYPT_N` | `131072` | Độ khó khi băm mật khẩu (scrypt, luỹ thừa của 2) |
 
 ## Giới hạn

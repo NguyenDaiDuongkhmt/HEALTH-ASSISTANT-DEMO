@@ -103,6 +103,12 @@ CREATE TABLE IF NOT EXISTS medications (
     position INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_medications_visit ON medications(visit_id, position);
+CREATE TABLE IF NOT EXISTS ai_usage (
+    account_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, day)
+);
 CREATE TABLE IF NOT EXISTS reminders_sent (
     key TEXT PRIMARY KEY,
     sent_at REAL NOT NULL
@@ -397,6 +403,17 @@ class MemoryStore:
             (day.isoformat(),),
         ).fetchall()]
         return meds, visits
+
+    def use_ai_quota(self, account_id: str, day: str, limit: int) -> bool:
+        """Tính thêm một lượt gọi AI; False nếu tài khoản đã dùng hết ``limit`` lượt trong ngày."""
+        if limit <= 0:
+            return True
+        rows = self._exec(
+            "INSERT INTO ai_usage(account_id, day, count) VALUES (?,?,1) "
+            "ON CONFLICT(account_id, day) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count",
+            (account_id, day, limit),
+        ).fetchall()
+        return bool(rows)
 
     def reminder_sent(self, key: str) -> bool:
         return self._exec("SELECT 1 FROM reminders_sent WHERE key=?", (key,)).fetchone() is not None

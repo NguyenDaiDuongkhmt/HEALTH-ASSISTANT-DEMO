@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
 
+    # --- Bảo vệ khi đưa lên Internet ---
+    # Mã mời: khác rỗng thì phải nhập đúng mã này mới đăng ký được (chỉ người bạn đưa mã mới vào được).
+    signup_code: str = ""
+    # Số lượt gọi AI tối đa mỗi tài khoản mỗi ngày (câu hỏi chat + đọc lời kể lần khám). 0 = không giới hạn.
+    daily_ai_limit: int = 0
+
     # --- Email nhắc lịch (SMTP) ---
     # Gmail: smtp.gmail.com, cổng 587, SMTP_USERNAME là địa chỉ Gmail, SMTP_PASSWORD là
     # "Mật khẩu ứng dụng" 16 ký tự (không phải mật khẩu Gmail). Để trống SMTP_USERNAME thì

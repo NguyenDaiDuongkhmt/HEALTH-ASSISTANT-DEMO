@@ -14,9 +14,8 @@ services:
     environment:
       QDRANT_URL: http://qdrant:6333
       KNOWLEDGE_DIR: /app/data/knowledge
-      DATABASE_PATH: /app/storage/health_assistant.db
     volumes:
-      - app_storage:/app/storage
+      - app_storage:/data
       - ./data/knowledge:/app/data/knowledge
     depends_on: [qdrant]
 

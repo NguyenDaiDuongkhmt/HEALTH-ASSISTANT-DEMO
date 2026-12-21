@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, streamChat, RELATION_LABELS, type ChatEvent, type Patient } from '../api'
+import { api, ApiError, streamChat, RELATION_LABELS, type ChatEvent, type Patient } from '../api'
 import { MessageView, type UIMessage } from './Message'
 import VoiceButton from './VoiceButton'
 
@@ -98,7 +98,10 @@ export default function ChatView({ patient, sessionId, onSessionChange, onTurnFi
     try {
       await streamChat(q, patient.id, activeSession.current, handle, ctrl.signal)
     } catch (e) {
-      if (!ctrl.signal.aborted) update((m) => ({ ...m, error: `Không kết nối được máy chủ: ${(e as Error).message}` }))
+      if (!ctrl.signal.aborted) {
+        const msg = e instanceof ApiError ? e.message : `Không kết nối được máy chủ: ${(e as Error).message}`
+        update((m) => ({ ...m, error: msg, streaming: false }))
+      }
     } finally {
       update((m) => ({ ...m, streaming: false }))
       setBusy(false)

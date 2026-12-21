@@ -172,7 +172,17 @@ export async function streamChat(
     signal,
   })
   if (res.status === 401) throw new ApiError(401, 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
-  if (!res.ok || !res.body) throw new Error(`Máy chủ trả lỗi ${res.status}`)
+  if (!res.ok) {
+    let detail = `Máy chủ trả lỗi ${res.status}`
+    try {
+      const d = (await res.json()).detail
+      if (typeof d === 'string') detail = d
+    } catch {
+      /* bỏ qua */
+    }
+    throw new ApiError(res.status, detail)
+  }
+  if (!res.body) throw new Error('Máy chủ không trả dữ liệu')
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -195,12 +205,13 @@ export async function streamChat(
 }
 
 export const api = {
-  register: (username: string, password: string) =>
+  register: (username: string, password: string, invite_code = '') =>
     fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, invite_code }),
     }).then((r) => json<{ token: string; username: string }>(r)),
+  authConfig: () => fetch('/api/auth/config').then((r) => json<{ invite_required: boolean }>(r)),
   login: (username: string, password: string) =>
     fetch('/api/auth/login', {
       method: 'POST',

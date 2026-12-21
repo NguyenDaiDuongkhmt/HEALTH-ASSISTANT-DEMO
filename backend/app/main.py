@@ -6,6 +6,7 @@ Tài liệu API tự động: http://localhost:8000/docs
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import re
@@ -73,6 +74,10 @@ class ProfileUpdate(BaseModel):
 class Credentials(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
+
+
+class Registration(Credentials):
+    invite_code: str = Field(default="", max_length=128)
 
 
 class ParseRequest(BaseModel):
@@ -226,6 +231,14 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     def today(request: Request) -> date:
         return svc(request).reminders.now().date()
 
+    def use_ai(request: Request, user: User) -> None:
+        """Chặn khi tài khoản đã dùng hết lượt gọi AI trong ngày (DAILY_AI_LIMIT) - giữ chi phí API."""
+        s = svc(request)
+        if not s.memory.use_ai_quota(user.id, today(request).isoformat(), s.settings.daily_ai_limit):
+            raise HTTPException(
+                429, f"Bạn đã dùng hết {s.settings.daily_ai_limit} lượt hỏi AI hôm nay. Vui lòng quay lại vào ngày mai."
+            )
+
     # ------------------------------------------------------------------ auth
     def auth_call(fn, *args):
         try:
@@ -233,9 +246,16 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         except AuthError as e:
             raise HTTPException(e.status, e.message) from None
 
+    @app.get("/api/auth/config", summary="Đăng ký có cần mã mời không")
+    def auth_config(request: Request):
+        return {"invite_required": bool(svc(request).settings.signup_code.strip())}
+
     @app.post("/api/auth/register", summary="Đăng ký tài khoản", status_code=201)
-    def register(body: Credentials, request: Request):
+    def register(body: Registration, request: Request):
         auth = svc(request).auth
+        code = svc(request).settings.signup_code.strip()
+        if code and not hmac.compare_digest(body.invite_code.strip().encode(), code.encode()):
+            raise HTTPException(403, "Mã mời không đúng. Hỏi người quản lý ứng dụng để lấy mã.")
         user = auth_call(auth.register, body.username, body.password)
         return {"token": auth.issue_token(user.id), "username": user.username}
 
@@ -268,6 +288,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
             if own_session(request, req.session_id, user)["user_id"] != patient["id"]:
                 raise HTTPException(404, "Không tìm thấy phiên")
         subject = describe_patient(patient)
+        use_ai(request, user)
 
         async def events():
             async for ev in agent.run_turn(req.session_id, req.message, patient["id"], subject):
@@ -375,6 +396,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
               summary="Trích thông tin lần khám từ câu nói / câu gõ tự do (chỉ trả bản nháp, chưa lưu)")
     async def parse_visit(patient_id: str, body: ParseRequest, request: Request, user: CurrentUser):
         patient = own_patient(request, patient_id, user)
+        use_ai(request, user)
         s = svc(request)
         try:
             draft = await parse_visit_text(s.agent.client, s.settings, body.text, patient["name"], today(request))
