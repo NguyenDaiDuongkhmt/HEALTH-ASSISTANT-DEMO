@@ -11,9 +11,9 @@ import logging
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from .agent.orchestrator import HealthAgent
 from .agent.tools import ToolRegistry
+from .auth import AuthError, AuthStore, User
 from .config import BACKEND_DIR, Settings, get_settings
 from .memory.store import PROFILE_KEYS, MemoryStore
 from .rag.embeddings import build_embedder
@@ -35,12 +36,15 @@ log = logging.getLogger("health-assistant")
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     session_id: str | None = None
-    user_id: str = "default"
 
 
 class ProfileUpdate(BaseModel):
     values: dict[str, str]
-    user_id: str = "default"
+
+
+class Credentials(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
 
 
 class SearchRequest(BaseModel):
@@ -64,8 +68,27 @@ class Services:
             n = self.knowledge.ingest_directory(settings.knowledge_dir, settings.chunk_size, settings.chunk_overlap)
             log.info("Đã lập chỉ mục %d đoạn tài liệu", n)
         self.memory = MemoryStore(":memory:" if in_memory else settings.database_path)
+        self.auth = AuthStore(":memory:" if in_memory else settings.database_path, scrypt_n=settings.auth_scrypt_n)
         self.tools = ToolRegistry(self.knowledge, self.memory, top_k=settings.retrieval_top_k)
         self.agent = HealthAgent(settings, self.tools, self.memory, client=client)
+
+
+def bearer_token(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    return token.strip() if scheme.lower() == "bearer" and token.strip() else None
+
+
+def current_user(request: Request) -> User:
+    """Dependency: lấy người dùng từ header 'Authorization: Bearer <token>', không có -> 401."""
+    token = bearer_token(request)
+    user = request.app.state.svc.auth.user_for_token(token) if token else None
+    if user is None:
+        raise HTTPException(401, "Vui lòng đăng nhập", headers={"WWW-Authenticate": "Bearer"})
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
 
 
 def create_app(settings: Settings | None = None, client=None, in_memory: bool = False) -> FastAPI:
@@ -88,13 +111,54 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     def svc(request: Request) -> Services:
         return request.app.state.svc
 
+    def own_session(request: Request, session_id: str, user: User) -> dict:
+        s = svc(request).memory.get_session(session_id)
+        if not s or s["user_id"] != user.id:  # phiên của người khác cũng báo "không tìm thấy"
+            raise HTTPException(404, "Không tìm thấy phiên")
+        return s
+
+    # ------------------------------------------------------------------ auth
+    def auth_call(fn, *args):
+        try:
+            return fn(*args)
+        except AuthError as e:
+            raise HTTPException(e.status, e.message) from None
+
+    @app.post("/api/auth/register", summary="Đăng ký tài khoản", status_code=201)
+    def register(body: Credentials, request: Request):
+        auth = svc(request).auth
+        user = auth_call(auth.register, body.username, body.password)
+        return {"token": auth.issue_token(user.id), "username": user.username}
+
+    @app.get("/api/auth/check-username", summary="Kiểm tra tên đăng nhập đã có người dùng chưa")
+    def check_username(username: str, request: Request):
+        return {"available": not svc(request).auth.username_taken(username)}
+
+    @app.post("/api/auth/login", summary="Đăng nhập")
+    def login(body: Credentials, request: Request):
+        user, token = auth_call(svc(request).auth.login, body.username, body.password)
+        return {"token": token, "username": user.username}
+
+    @app.post("/api/auth/logout", summary="Đăng xuất")
+    def logout(request: Request):
+        token = bearer_token(request)
+        if token:
+            svc(request).auth.logout(token)
+        return {"ok": True}
+
+    @app.get("/api/auth/me", summary="Người dùng hiện tại")
+    def me(user: CurrentUser):
+        return {"username": user.username}
+
     # ------------------------------------------------------------------ chat
     @app.post("/api/chat", summary="Hỏi đáp (Server-Sent Events)")
-    async def chat(req: ChatRequest, request: Request):
+    async def chat(req: ChatRequest, request: Request, user: CurrentUser):
         agent = svc(request).agent
+        if req.session_id and svc(request).memory.get_session(req.session_id):
+            own_session(request, req.session_id, user)
 
         async def events():
-            async for ev in agent.run_turn(req.session_id, req.message, req.user_id):
+            async for ev in agent.run_turn(req.session_id, req.message, user.id):
                 yield f"event: {ev['type']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(
@@ -103,56 +167,55 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
 
     # -------------------------------------------------------------- sessions
     @app.get("/api/sessions")
-    def list_sessions(request: Request, user_id: str = "default"):
-        return svc(request).memory.list_sessions(user_id)
+    def list_sessions(request: Request, user: CurrentUser):
+        return svc(request).memory.list_sessions(user.id)
 
     @app.get("/api/sessions/{session_id}")
-    def get_session(session_id: str, request: Request):
+    def get_session(session_id: str, request: Request, user: CurrentUser):
         mem = svc(request).memory
-        s = mem.get_session(session_id)
-        if not s:
-            raise HTTPException(404, "Không tìm thấy phiên")
+        s = own_session(request, session_id, user)
         return {"id": s["id"], "title": s["title"], "turns": mem.get_turns(session_id),
                 "summary": s["state"].get("summary")}
 
     @app.delete("/api/sessions/{session_id}")
-    def delete_session(session_id: str, request: Request):
+    def delete_session(session_id: str, request: Request, user: CurrentUser):
+        own_session(request, session_id, user)
         svc(request).memory.delete_session(session_id)
         return {"ok": True}
 
     # --------------------------------------------------------------- profile
     @app.get("/api/profile")
-    def get_profile(request: Request, user_id: str = "default"):
-        return {"fields": PROFILE_KEYS, "values": svc(request).memory.get_profile(user_id)}
+    def get_profile(request: Request, user: CurrentUser):
+        return {"fields": PROFILE_KEYS, "values": svc(request).memory.get_profile(user.id)}
 
     @app.put("/api/profile")
-    def update_profile(body: ProfileUpdate, request: Request):
+    def update_profile(body: ProfileUpdate, request: Request, user: CurrentUser):
         mem = svc(request).memory
         unknown = set(body.values) - set(PROFILE_KEYS)
         if unknown:
             raise HTTPException(422, f"Trường không hợp lệ: {', '.join(sorted(unknown))}")
         for k, v in body.values.items():
-            mem.set_profile_fact(k, v, body.user_id)
-        return {"values": mem.get_profile(body.user_id)}
+            mem.set_profile_fact(k, v, user.id)
+        return {"values": mem.get_profile(user.id)}
 
     @app.delete("/api/profile")
-    def clear_profile(request: Request, user_id: str = "default"):
-        svc(request).memory.clear_profile(user_id)
+    def clear_profile(request: Request, user: CurrentUser):
+        svc(request).memory.clear_profile(user.id)
         return {"ok": True}
 
     # ------------------------------------------------------------- knowledge
     @app.get("/api/knowledge/documents")
-    def documents(request: Request):
+    def documents(request: Request, user: CurrentUser):
         kb = svc(request).knowledge
         return {"documents": kb.documents(), "chunks": kb.size, "embedder": kb.embedder.name}
 
     @app.post("/api/knowledge/search", summary="Thử truy xuất (không gọi LLM)")
-    def search(body: SearchRequest, request: Request):
+    def search(body: SearchRequest, request: Request, user: CurrentUser):
         hits = svc(request).knowledge.search(body.query, body.top_k, body.mode)
         return [{**h.to_dict(), "dense_rank": h.dense_rank, "sparse_rank": h.sparse_rank} for h in hits]
 
     @app.post("/api/knowledge/upload", summary="Thêm tài liệu (.md, .txt, .pdf)")
-    async def upload(request: Request, file: UploadFile = File(...)):
+    async def upload(request: Request, user: CurrentUser, file: UploadFile = File(...)):
         s = svc(request)
         name = Path(file.filename or "").name
         suffix = Path(name).suffix.lower()
@@ -175,7 +238,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"doc_id": stem, "chunks": len(chunks)}
 
     @app.delete("/api/knowledge/documents/{doc_id}")
-    def delete_document(doc_id: str, request: Request):
+    def delete_document(doc_id: str, request: Request, user: CurrentUser):
         s = svc(request)
         removed = s.knowledge.delete_document(doc_id)
         for suffix in SUPPORTED:
@@ -185,7 +248,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"removed_chunks": removed}
 
     @app.post("/api/knowledge/reindex", summary="Lập chỉ mục lại toàn bộ thư mục tri thức")
-    def reindex(request: Request):
+    def reindex(request: Request, user: CurrentUser):
         s = svc(request)
         n = s.knowledge.ingest_directory(s.settings.knowledge_dir, s.settings.chunk_size, s.settings.chunk_overlap)
         return {"chunks": n}

@@ -10,6 +10,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 
 | Tính năng | Mô tả |
 |---|---|
+| Đăng ký, đăng nhập | Mỗi người có tài khoản riêng; lịch sử trò chuyện và hồ sơ sức khoẻ tách biệt. Tên đăng nhập trùng bị từ chối. Mật khẩu chỉ lưu dạng băm scrypt có salt; sai 5 lần liên tiếp thì tạm khoá 5 phút. |
 | Hỏi đáp có trích dẫn (RAG) | Tìm kiếm hybrid (vector + BM25) trên kho tri thức. Claude trích dẫn đoạn tài liệu đã dùng, giao diện hiện chip `[1]` để mở xem nguồn. |
 | Agent dùng công cụ | Claude tự quyết định gọi 6 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ. |
 | Guardrail an toàn | Bộ luật phát hiện dấu hiệu cấp cứu (đột quỵ, đau ngực, phản vệ...) và ý nghĩ tự hại, chạy trước khi gọi LLM, hiện cảnh báo và nút gọi 115. |
@@ -155,9 +156,10 @@ Khai báo trong `claude_desktop_config.json`:
 | `EMBEDDING_BACKEND` | `hashing` | `hashing` hoặc `sentence-transformers` |
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |
+| `AUTH_SCRYPT_N` | `131072` | Độ khó khi băm mật khẩu (scrypt, luỹ thừa của 2) |
 
 ## Giới hạn
 - Kho tri thức mẫu gồm 20 chủ đề phổ thông do nhóm biên soạn từ hướng dẫn của Bộ Y tế, WHO và các hiệp hội chuyên ngành. Cần được chuyên gia y tế rà soát trước khi dùng thực tế.
 - Bộ câu hỏi đánh giá do nhóm tự đặt nên trùng từ vựng nhiều với tài liệu; kết quả BM25 vì thế có thể cao hơn thực tế.
 - Guardrail dựa trên luật từ khoá: nhanh và chắc chắn, nhưng có thể bỏ sót cách diễn đạt lạ. Claude là lớp bảo vệ thứ hai.
-- Ứng dụng demo chưa có đăng nhập; mọi người dùng chung `user_id = "default"`.
+- Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Mọi người dùng đã đăng nhập đều có quyền thêm/xoá tài liệu trong kho tri thức (chưa phân quyền quản trị).

@@ -224,7 +224,6 @@ class HealthAgent:
     async def _agent_loop(
         self, history: list[dict], new_messages: list[dict], turn: TurnState, usage: TurnUsage, user_id: str
     ) -> AsyncIterator[dict]:
-        self.tools.user_id = user_id
         stripped = False
         for _step in range(self.settings.max_agent_steps):
             messages = history + new_messages
@@ -270,7 +269,7 @@ class HealthAgent:
             # Thực thi tool (song song) rồi trả kết quả trong MỘT message user
             async def run(block: Any) -> tuple[Any, Any]:
                 offset = len(turn.retrieved)
-                out = await asyncio.to_thread(self.tools.execute, block.name, block.input, offset)
+                out = await asyncio.to_thread(self.tools.execute, block.name, block.input, offset, user_id)
                 return block, out
 
             results = await asyncio.gather(*(run(b) for b in tool_uses))

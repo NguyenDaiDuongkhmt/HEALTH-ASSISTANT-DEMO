@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     database_path: Path = BACKEND_DIR / "storage" / "health_assistant.db"
     compaction_threshold_tokens: int = 120_000
 
+    # --- Đăng nhập ---
+    # Độ khó scrypt khi băm mật khẩu (luỹ thừa của 2; càng lớn càng chậm và khó dò)
+    auth_scrypt_n: int = 2**17
+
     cors_origins: str = "http://localhost:5173"
 
     def resolve(self) -> "Settings":

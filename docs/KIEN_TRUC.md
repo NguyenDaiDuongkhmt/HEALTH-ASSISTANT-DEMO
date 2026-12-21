@@ -113,6 +113,14 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 ### 4.6 MCP (`app/mcp_server.py`)
 Đưa tool và kho tri thức ra theo chuẩn Model Context Protocol (tools, resources, prompts), cùng mẫu với ví dụ weather MCP server trong môn học. Các client MCP như Claude Desktop dùng lại được mà không cần API riêng.
 
+### 4.7 Đăng nhập và bảo mật mật khẩu (`app/auth.py`)
+- Bảng `users` (tên đăng nhập duy nhất, không phân biệt hoa thường) và `auth_tokens` trong cùng file SQLite.
+- **Không lưu mật khẩu gốc.** Mật khẩu được băm bằng **scrypt** (N=2^17, r=8, p=1) với salt ngẫu nhiên 16 byte cho mỗi người. Chuỗi lưu có dạng `scrypt$N$r$p$salt$hash`. scrypt là hàm băm "chậm", tốn nhiều RAM, nên dò mật khẩu bằng GPU rất tốn kém ngay cả khi lộ CSDL.
+- So sánh giá trị băm bằng `hmac.compare_digest` (thời gian hằng). Tên không tồn tại vẫn được băm thử với một giá trị giả, để kẻ tấn công không đo thời gian mà đoán được tên nào có thật.
+- Đăng nhập thành công nhận một token ngẫu nhiên 256 bit, hết hạn sau 30 ngày; CSDL chỉ lưu SHA-256 của token. Đăng xuất là xoá token.
+- Sai mật khẩu 5 lần trong 5 phút thì tạm khoá tên đăng nhập đó.
+- Mọi API (trừ đăng ký/đăng nhập/health) yêu cầu header `Authorization: Bearer <token>`. Phiên trò chuyện và hồ sơ gắn với `user_id`; truy cập phiên của người khác trả về 404.
+
 ## 5. Đối chiếu với nội dung môn học
 
 | Buổi học | Áp dụng trong đồ án |

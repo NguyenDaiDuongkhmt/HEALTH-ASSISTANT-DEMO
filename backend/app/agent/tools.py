@@ -210,7 +210,7 @@ class ToolRegistry:
         self.memory = memory
         self.user_id = user_id
         self.default_top_k = top_k
-        self._handlers: dict[str, tuple[type[BaseModel], Callable[[Any], ToolOutput]]] = {
+        self._handlers: dict[str, tuple[type[BaseModel], Callable[[Any, str], ToolOutput]]] = {
             "search_health_knowledge": (SearchInput, self._search),
             "calculate_bmi": (BMIInput, self._bmi),
             "estimate_daily_energy": (EnergyInput, self._energy),
@@ -284,7 +284,8 @@ class ToolRegistry:
         return tools
 
     # ---- execution
-    def execute(self, name: str, raw_input: Any, citation_offset: int = 0) -> ToolOutput:
+    def execute(self, name: str, raw_input: Any, citation_offset: int = 0, user_id: str | None = None) -> ToolOutput:
+        """user_id truyền theo từng lời gọi để nhiều người dùng chat song song không ghi nhầm hồ sơ."""
         entry = self._handlers.get(name)
         if entry is None:
             return ToolOutput(f"Không có công cụ tên {name}.", f"Công cụ không tồn tại: {name}", is_error=True)
@@ -294,14 +295,14 @@ class ToolRegistry:
         except (ValidationError, ValueError, TypeError) as e:
             return ToolOutput(f"Tham số không hợp lệ: {e}", "Tham số không hợp lệ", is_error=True)
         try:
-            out = handler(args)
+            out = handler(args, user_id or self.user_id)
         except Exception as e:  # lỗi công cụ được trả về cho mô hình để nó tự xử lý
             return ToolOutput(f"Công cụ gặp lỗi: {e}", "Công cụ gặp lỗi", is_error=True)
         for i, s in enumerate(out.sources):
             s["index"] = citation_offset + i
         return out
 
-    def _search(self, a: SearchInput) -> ToolOutput:
+    def _search(self, a: SearchInput, user_id: str) -> ToolOutput:
         hits = self.knowledge.search(a.query, top_k=a.top_k or self.default_top_k, category=a.category)
         if not hits and a.category:  # lọc chuyên mục quá hẹp -> thử lại không lọc
             hits = self.knowledge.search(a.query, top_k=a.top_k or self.default_top_k)
@@ -322,20 +323,20 @@ class ToolRegistry:
             sources.append(d)
         return ToolOutput(blocks, f"Tìm thấy {len(hits)} đoạn tài liệu", sources=sources)
 
-    def _bmi(self, a: BMIInput) -> ToolOutput:
+    def _bmi(self, a: BMIInput, user_id: str) -> ToolOutput:
         r = bmi(a.weight_kg, a.height_cm)
         return ToolOutput(json.dumps(r, ensure_ascii=False), f"BMI = {r['bmi']} ({r['phan_loai']})", data=r)
 
-    def _energy(self, a: EnergyInput) -> ToolOutput:
+    def _energy(self, a: EnergyInput, user_id: str) -> ToolOutput:
         r = energy(a.sex, a.age, a.weight_kg, a.height_cm, a.activity_level)
         return ToolOutput(json.dumps(r, ensure_ascii=False), f"TDEE ≈ {r['tdee_kcal']} kcal/ngày", data=r)
 
-    def _urgency(self, a: SymptomInput) -> ToolOutput:
+    def _urgency(self, a: SymptomInput, user_id: str) -> ToolOutput:
         r = assess_urgency(a)
         names = {"cap_cuu": "CẤP CỨU", "kham_som": "Nên khám sớm", "theo_doi": "Theo dõi tại nhà"}
         return ToolOutput(json.dumps(r, ensure_ascii=False), f"Mức độ: {names[r['muc_do']]}", data=r)
 
-    def _drug(self, a: DrugInput) -> ToolOutput:
+    def _drug(self, a: DrugInput, user_id: str) -> ToolOutput:
         r = drug_info(a.drug_name)
         if r is None:
             available = ", ".join(DRUGS)
@@ -345,7 +346,7 @@ class ToolRegistry:
             )
         return ToolOutput(json.dumps(r, ensure_ascii=False), f"Thông tin thuốc: {r['thuoc']}", data=r)
 
-    def _save_profile(self, a: ProfileInput) -> ToolOutput:
-        self.memory.set_profile_fact(a.key, a.value, self.user_id)
+    def _save_profile(self, a: ProfileInput, user_id: str) -> ToolOutput:
+        self.memory.set_profile_fact(a.key, a.value, user_id)
         label = PROFILE_KEYS[a.key]
         return ToolOutput(f"Đã lưu vào hồ sơ: {label} = {a.value}", f"Đã ghi nhớ: {label}", data={a.key: a.value})

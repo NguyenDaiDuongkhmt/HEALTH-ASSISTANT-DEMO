@@ -1,0 +1,170 @@
+"""Đăng ký / đăng nhập người dùng.
+
+Bảo mật mật khẩu:
+- KHÔNG lưu mật khẩu gốc. Mỗi mật khẩu được băm bằng scrypt (hàm băm "chậm", chống dò
+  mật khẩu bằng GPU) với một salt ngẫu nhiên 16 byte riêng cho từng người dùng.
+  Lộ cơ sở dữ liệu thì kẻ tấn công cũng chỉ thấy salt + giá trị băm.
+- So sánh giá trị băm bằng hmac.compare_digest (thời gian hằng) để tránh tấn công đo thời gian.
+- Token đăng nhập là chuỗi ngẫu nhiên 256 bit; CSDL chỉ lưu SHA-256 của token.
+- Sai mật khẩu quá nhiều lần liên tiếp -> tạm khoá đăng nhập tên đó vài phút.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,32}$")
+PASSWORD_MIN, PASSWORD_MAX = 6, 128
+TOKEN_TTL_SECONDS = 30 * 24 * 3600  # token hết hạn sau 30 ngày
+MAX_FAILED_LOGINS = 5
+LOCKOUT_SECONDS = 5 * 60
+
+# Tham số scrypt (khuyến nghị OWASP: N=2^17, r=8, p=1 -> ~128 MB RAM mỗi lần băm)
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**17, 8, 1
+SCRYPT_MAXMEM = 256 * 1024 * 1024
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
+"""
+
+
+class AuthError(Exception):
+    """Lỗi nghiệp vụ, có mã HTTP gợi ý và thông báo tiếng Việt cho người dùng."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+@dataclass
+class User:
+    id: str
+    username: str
+
+
+def hash_password(password: str, *, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=SCRYPT_MAXMEM, dklen=32)
+    return f"scrypt${n}${r}${p}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        algo, n, r, p, salt_hex, digest_hex = stored.split("$")
+        if algo != "scrypt":
+            return False
+        digest = hashlib.scrypt(
+            password.encode(), salt=bytes.fromhex(salt_hex), n=int(n), r=int(r), p=int(p),
+            maxmem=SCRYPT_MAXMEM, dklen=len(digest_hex) // 2,
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class AuthStore:
+    def __init__(self, db_path: Path | str, *, scrypt_n: int = SCRYPT_N):
+        if str(db_path) != ":memory:":
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.executescript(_SCHEMA)
+        self._lock = threading.Lock()
+        self._scrypt_n = scrypt_n
+        # Giá trị băm giả để thời gian xử lý "tên không tồn tại" giống "sai mật khẩu"
+        self._dummy_hash = hash_password(secrets.token_hex(8), n=scrypt_n)
+        self._failed: dict[str, list[float]] = {}
+
+    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            self._conn.commit()
+            return cur
+
+    # ------------------------------------------------------------- register
+    def register(self, username: str, password: str) -> User:
+        username = username.strip()
+        if not USERNAME_RE.match(username):
+            raise AuthError(422, "Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới.")
+        if not (PASSWORD_MIN <= len(password) <= PASSWORD_MAX):
+            raise AuthError(422, f"Mật khẩu phải dài từ {PASSWORD_MIN} đến {PASSWORD_MAX} ký tự.")
+        if self.username_taken(username):
+            raise AuthError(409, "Tên đăng nhập đã tồn tại, vui lòng chọn tên khác.")
+        user = User(id="u_" + secrets.token_hex(8), username=username)
+        try:
+            self._exec(
+                "INSERT INTO users(id, username, password_hash, created_at) VALUES (?,?,?,?)",
+                (user.id, username, hash_password(password, n=self._scrypt_n), time.time()),
+            )
+        except sqlite3.IntegrityError:  # hai người đăng ký cùng tên cùng lúc
+            raise AuthError(409, "Tên đăng nhập đã tồn tại, vui lòng chọn tên khác.") from None
+        return user
+
+    def username_taken(self, username: str) -> bool:
+        row = self._exec("SELECT 1 FROM users WHERE username=?", (username.strip(),)).fetchone()
+        return row is not None
+
+    # ---------------------------------------------------------------- login
+    def login(self, username: str, password: str) -> tuple[User, str]:
+        key = username.strip().lower()
+        now = time.time()
+        recent = [t for t in self._failed.get(key, []) if now - t < LOCKOUT_SECONDS]
+        if len(recent) >= MAX_FAILED_LOGINS:
+            wait = int(LOCKOUT_SECONDS - (now - recent[0])) // 60 + 1
+            raise AuthError(429, f"Sai mật khẩu quá nhiều lần. Vui lòng thử lại sau khoảng {wait} phút.")
+
+        row = self._exec("SELECT id, username, password_hash FROM users WHERE username=?", (username.strip(),)).fetchone()
+        ok = verify_password(password, row["password_hash"] if row else self._dummy_hash)
+        if not row or not ok:
+            self._failed[key] = recent + [now]
+            raise AuthError(401, "Sai tên đăng nhập hoặc mật khẩu.")
+        self._failed.pop(key, None)
+        user = User(id=row["id"], username=row["username"])
+        return user, self.issue_token(user.id)
+
+    def issue_token(self, user_id: str) -> str:
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        self._exec("DELETE FROM auth_tokens WHERE expires_at < ?", (now,))
+        self._exec(
+            "INSERT INTO auth_tokens(token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)",
+            (_token_hash(token), user_id, now, now + TOKEN_TTL_SECONDS),
+        )
+        return token
+
+    def user_for_token(self, token: str) -> User | None:
+        row = self._exec(
+            "SELECT u.id, u.username FROM auth_tokens t JOIN users u ON u.id = t.user_id "
+            "WHERE t.token_hash=? AND t.expires_at > ?",
+            (_token_hash(token), time.time()),
+        ).fetchone()
+        return User(id=row["id"], username=row["username"]) if row else None
+
+    def logout(self, token: str) -> None:
+        self._exec("DELETE FROM auth_tokens WHERE token_hash=?", (_token_hash(token),))

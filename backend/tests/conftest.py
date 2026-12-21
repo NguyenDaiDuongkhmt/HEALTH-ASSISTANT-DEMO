@@ -34,4 +34,5 @@ def settings(tmp_path) -> Settings:
         qdrant_path=tmp_path / "qdrant",
         database_path=tmp_path / "db.sqlite",
         embedding_backend="hashing",
+        auth_scrypt_n=2**10,  # băm nhanh cho test
     )

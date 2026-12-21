@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type SessionInfo } from './api'
+import { api, auth, type SessionInfo } from './api'
+import AuthView from './components/AuthView'
 import ChatView from './components/ChatView'
 import KnowledgeView from './components/KnowledgeView'
 import ProfileView from './components/ProfileView'
@@ -7,10 +8,24 @@ import ProfileView from './components/ProfileView'
 type Tab = 'chat' | 'profile' | 'knowledge'
 
 export default function App() {
+  // undefined = đang kiểm tra token, null = chưa đăng nhập
+  const [user, setUser] = useState<string | null | undefined>(auth.token() ? undefined : null)
+
+  useEffect(() => {
+    auth.onUnauthorized(() => setUser(null))
+    if (auth.token()) api.me().then((u) => setUser(u.username)).catch(() => setUser(null))
+  }, [])
+
+  if (user === undefined) return <div className="auth-page"><span className="spinner" /></div>
+  if (user === null) return <AuthView onLoggedIn={setUser} />
+  // key: đổi tài khoản thì dựng lại toàn bộ giao diện, không lẫn dữ liệu người trước
+  return <MainApp key={user} username={user} onLogout={() => setUser(null)} />
+}
+
+function MainApp({ username, onLogout }: { username: string; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('chat')
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [model, setModel] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
 
   const refresh = useCallback(() => {
@@ -19,8 +34,13 @@ export default function App() {
 
   useEffect(() => {
     refresh()
-    api.health().then((h) => setModel(h.model)).catch(() => setModel(''))
   }, [refresh])
+
+  const logout = async () => {
+    await api.logout().catch(() => {})
+    auth.setToken(null)
+    onLogout()
+  }
 
   const open = (id: string | null) => {
     setSessionId(id)
@@ -40,10 +60,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="logo">✚</span>
-          <div>
-            <b>Trợ lý Sức khoẻ</b>
-            <small>{model ? `Claude · ${model}` : 'Đang kết nối…'}</small>
-          </div>
+          <b>Trợ lý Sức khoẻ</b>
         </div>
         <button className="new-chat" onClick={() => open(null)}>
           + Cuộc trò chuyện mới
@@ -73,6 +90,11 @@ export default function App() {
           ))}
           {sessions.length === 0 && <li className="empty">Chưa có cuộc trò chuyện</li>}
         </ul>
+        <div className="account">
+          <span className="account-avatar">{username.slice(0, 1).toUpperCase()}</span>
+          <span className="account-name" title={username}>{username}</span>
+          <button onClick={logout}>Đăng xuất</button>
+        </div>
       </aside>
 
       <main>

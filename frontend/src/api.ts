@@ -49,6 +49,41 @@ export type ChatEvent =
   | { type: 'done'; session_id: string; answer: string; sources: Source[]; usage: Record<string, number> }
   | { type: 'error'; message: string }
 
+// ---------------------------------------------------------------- đăng nhập
+// Token đăng nhập (chuỗi ngẫu nhiên do backend cấp) được giữ trong localStorage và gửi kèm
+// mọi request qua header Authorization. Mật khẩu không bao giờ được lưu ở trình duyệt.
+const TOKEN_KEY = 'health-assistant-token'
+let onUnauthorized: () => void = () => {}
+
+export const auth = {
+  token: () => localStorage.getItem(TOKEN_KEY),
+  setToken: (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY)),
+  onUnauthorized: (fn: () => void) => {
+    onUnauthorized = fn
+  },
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const token = auth.token()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  return fetch(url, { ...init, headers }).then((res) => {
+    if (res.status === 401 && token) {
+      auth.setToken(null)
+      onUnauthorized()
+    }
+    return res
+  })
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = res.statusText
@@ -57,7 +92,7 @@ async function json<T>(res: Response): Promise<T> {
     } catch {
       /* bỏ qua */
     }
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : 'Dữ liệu nhập chưa hợp lệ')
   }
   return res.json() as Promise<T>
 }
@@ -68,12 +103,13 @@ export async function streamChat(
   onEvent: (ev: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/chat', {
+  const res = await authFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, session_id: sessionId }),
     signal,
   })
+  if (res.status === 401) throw new ApiError(401, 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
   if (!res.ok || !res.body) throw new Error(`Máy chủ trả lỗi ${res.status}`)
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -97,25 +133,42 @@ export async function streamChat(
 }
 
 export const api = {
-  sessions: () => fetch('/api/sessions').then((r) => json<SessionInfo[]>(r)),
-  session: (id: string) => fetch(`/api/sessions/${id}`).then((r) => json<{ id: string; title: string; turns: Turn[] }>(r)),
-  deleteSession: (id: string) => fetch(`/api/sessions/${id}`, { method: 'DELETE' }).then((r) => json(r)),
+  register: (username: string, password: string) =>
+    fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    }).then((r) => json<{ token: string; username: string }>(r)),
+  login: (username: string, password: string) =>
+    fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    }).then((r) => json<{ token: string; username: string }>(r)),
+  checkUsername: (username: string) =>
+    fetch(`/api/auth/check-username?username=${encodeURIComponent(username)}`).then((r) => json<{ available: boolean }>(r)),
+  me: () => authFetch('/api/auth/me').then((r) => json<{ username: string }>(r)),
+  logout: () => authFetch('/api/auth/logout', { method: 'POST' }).then((r) => json(r)),
 
-  profile: () => fetch('/api/profile').then((r) => json<{ fields: Record<string, string>; values: Record<string, string> }>(r)),
+  sessions: () => authFetch('/api/sessions').then((r) => json<SessionInfo[]>(r)),
+  session: (id: string) => authFetch(`/api/sessions/${id}`).then((r) => json<{ id: string; title: string; turns: Turn[] }>(r)),
+  deleteSession: (id: string) => authFetch(`/api/sessions/${id}`, { method: 'DELETE' }).then((r) => json(r)),
+
+  profile: () => authFetch('/api/profile').then((r) => json<{ fields: Record<string, string>; values: Record<string, string> }>(r)),
   saveProfile: (values: Record<string, string>) =>
-    fetch('/api/profile', {
+    authFetch('/api/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ values }),
     }).then((r) => json<{ values: Record<string, string> }>(r)),
-  clearProfile: () => fetch('/api/profile', { method: 'DELETE' }).then((r) => json(r)),
+  clearProfile: () => authFetch('/api/profile', { method: 'DELETE' }).then((r) => json(r)),
 
   documents: () =>
-    fetch('/api/knowledge/documents').then((r) =>
+    authFetch('/api/knowledge/documents').then((r) =>
       json<{ documents: { doc_id: string; title: string; category: string; source: string; chunks: number }[]; chunks: number; embedder: string }>(r),
     ),
   search: (query: string, mode: string, top_k = 5) =>
-    fetch('/api/knowledge/search', {
+    authFetch('/api/knowledge/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, mode, top_k }),
@@ -123,8 +176,8 @@ export const api = {
   upload: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
-    return fetch('/api/knowledge/upload', { method: 'POST', body: fd }).then((r) => json<{ doc_id: string; chunks: number }>(r))
+    return authFetch('/api/knowledge/upload', { method: 'POST', body: fd }).then((r) => json<{ doc_id: string; chunks: number }>(r))
   },
-  deleteDocument: (docId: string) => fetch(`/api/knowledge/documents/${docId}`, { method: 'DELETE' }).then((r) => json(r)),
+  deleteDocument: (docId: string) => authFetch(`/api/knowledge/documents/${docId}`, { method: 'DELETE' }).then((r) => json(r)),
   health: () => fetch('/api/health').then((r) => json<{ status: string; model: string; chunks: number }>(r)),
 }
