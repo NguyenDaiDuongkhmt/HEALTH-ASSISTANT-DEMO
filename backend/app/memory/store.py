@@ -4,7 +4,10 @@
   (append-only) để giữ nguyên tiền tố hội thoại: prompt cache tiếp tục trúng và các khối
   thinking cũ vẫn hợp lệ. ``state`` là vùng nhớ tạm (bản tóm tắt, vị trí bắt đầu ngữ cảnh...).
 - Lịch sử hiển thị (``turns``): những gì giao diện cần (câu hỏi, câu trả lời, nguồn, tool đã gọi).
-- Bộ nhớ dài hạn (``profile_facts``): hồ sơ sức khoẻ người dùng tự cung cấp (tuổi, bệnh nền,
+- Hồ sơ (``patients``): một tài khoản có nhiều hồ sơ (bản thân, con, bố mẹ...). Phiên trò chuyện
+  và thông tin sức khoẻ gắn với từng hồ sơ: cột ``user_id`` của ``sessions``/``profile_facts``
+  chứa id hồ sơ.
+- Bộ nhớ dài hạn (``profile_facts``): thông tin sức khoẻ của hồ sơ (ngày sinh, bệnh nền,
   dị ứng...) - tồn tại qua nhiều phiên, người dùng xem/sửa/xoá được.
 """
 
@@ -15,10 +18,12 @@ import sqlite3
 import threading
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 PROFILE_KEYS = {
     "age": "Tuổi",
+    "birth_date": "Ngày sinh (YYYY-MM-DD)",
     "sex": "Giới tính",
     "weight_kg": "Cân nặng (kg)",
     "height_cm": "Chiều cao (cm)",
@@ -26,7 +31,8 @@ PROFILE_KEYS = {
     "allergies": "Dị ứng",
     "medications": "Thuốc đang dùng",
     "pregnancy": "Mang thai / cho con bú",
-    "lifestyle": "Lối sống (hút thuốc, rượu bia, vận động)",
+    "smoking": "Hút thuốc lá",
+    "lifestyle": "Lối sống (rượu bia, vận động, ăn uống)",
     "notes": "Ghi chú khác",
 }
 
@@ -55,6 +61,14 @@ CREATE TABLE IF NOT EXISTS turns (
     extra TEXT NOT NULL DEFAULT '{}',
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS patients (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_patients_account ON patients(account_id, created_at);
 CREATE TABLE IF NOT EXISTS profile_facts (
     user_id TEXT NOT NULL,
     key TEXT NOT NULL,
@@ -161,6 +175,39 @@ class MemoryStore:
             for r in rows
         ]
 
+    # --------------------------------------------------------------- patients
+    def create_patient(self, account_id: str, name: str, relation: str) -> dict:
+        pid = "p_" + uuid.uuid4().hex[:16]
+        now = time.time()
+        self._exec(
+            "INSERT INTO patients(id, account_id, name, relation, created_at) VALUES (?,?,?,?,?)",
+            (pid, account_id, name.strip()[:60], relation, now),
+        )
+        return {"id": pid, "name": name.strip()[:60], "relation": relation, "created_at": now}
+
+    def list_patients(self, account_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT id, name, relation, created_at FROM patients WHERE account_id=? ORDER BY created_at",
+            (account_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_patient(self, patient_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM patients WHERE id=?", (patient_id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_patient(self, patient_id: str, name: str | None = None, relation: str | None = None) -> None:
+        if name is not None:
+            self._exec("UPDATE patients SET name=? WHERE id=?", (name.strip()[:60], patient_id))
+        if relation is not None:
+            self._exec("UPDATE patients SET relation=? WHERE id=?", (relation, patient_id))
+
+    def delete_patient(self, patient_id: str) -> None:
+        """Xoá hồ sơ cùng toàn bộ phiên trò chuyện và thông tin sức khoẻ của nó."""
+        self._exec("DELETE FROM sessions WHERE user_id=?", (patient_id,))
+        self._exec("DELETE FROM profile_facts WHERE user_id=?", (patient_id,))
+        self._exec("DELETE FROM patients WHERE id=?", (patient_id,))
+
     # ---------------------------------------------------------------- profile
     def get_profile(self, user_id: str = "default") -> dict[str, str]:
         rows = self._exec("SELECT key, value FROM profile_facts WHERE user_id=? ORDER BY key", (user_id,)).fetchall()
@@ -186,7 +233,30 @@ class MemoryStore:
         self._exec("DELETE FROM profile_facts WHERE user_id=?", (user_id,))
 
 
-def format_profile(profile: dict[str, str]) -> str:
+def age_from_birth_date(value: str, today: date | None = None) -> str | None:
+    """'2023-05-10' -> '2 tuổi 7 tháng' (trẻ dưới 6 tuổi ghi thêm số tháng)."""
+    try:
+        born = date.fromisoformat(value)
+    except ValueError:
+        return None
+    today = today or date.today()
+    months = (today.year - born.year) * 12 + today.month - born.month - (today.day < born.day)
+    if months < 0:
+        return None
+    years, rem = divmod(months, 12)
+    if years == 0:
+        return f"{months} tháng tuổi"
+    if years < 6 and rem:
+        return f"{years} tuổi {rem} tháng"
+    return f"{years} tuổi"
+
+
+def format_profile(profile: dict[str, str], today: date | None = None) -> str:
     if not profile:
-        return "(Người dùng chưa cung cấp thông tin sức khoẻ nào.)"
-    return "\n".join(f"- {PROFILE_KEYS.get(k, k)}: {v}" for k, v in profile.items())
+        return "(Chưa có thông tin sức khoẻ nào.)"
+    lines = []
+    for k, v in profile.items():
+        lines.append(f"- {PROFILE_KEYS.get(k, k)}: {v}")
+        if k == "birth_date" and (age := age_from_birth_date(v, today)):
+            lines.append(f"- Tuổi hiện tại (tính từ ngày sinh): {age}")
+    return "\n".join(lines)

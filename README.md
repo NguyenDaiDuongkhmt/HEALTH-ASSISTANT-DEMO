@@ -15,7 +15,8 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Agent dùng công cụ | Claude tự quyết định gọi 6 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ. |
 | Guardrail an toàn | Bộ luật phát hiện dấu hiệu cấp cứu (đột quỵ, đau ngực, phản vệ...) và ý nghĩ tự hại, chạy trước khi gọi LLM, hiện cảnh báo và nút gọi 115. |
 | Bộ nhớ ngắn hạn | Lịch sử từng phiên trò chuyện (SQLite), tự tóm tắt khi ngữ cảnh quá dài. |
-| Bộ nhớ dài hạn | Hồ sơ sức khoẻ (tuổi, bệnh nền, dị ứng, thuốc đang dùng...) dùng chung cho mọi phiên; người dùng xem, sửa, xoá được. |
+| Nhiều hồ sơ | Một tài khoản tạo nhiều hồ sơ (bản thân, con, bố mẹ...). Tạo hồ sơ bằng các câu hỏi từng bước (giới tính, ngày sinh, mang thai, hút thuốc, tăng huyết áp, tiểu đường, dị ứng, thuốc đang dùng); câu hỏi thay đổi theo tuổi và giới tính. Mỗi hồ sơ có lịch sử trò chuyện riêng. |
+| Bộ nhớ dài hạn | Thông tin sức khoẻ của từng hồ sơ dùng chung cho mọi phiên của hồ sơ đó; tuổi tự tính từ ngày sinh. Claude được cho biết đang tư vấn cho ai (chính người dùng hay người thân). Người dùng xem, sửa, xoá được. |
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
 | Quản lý kho tri thức | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |

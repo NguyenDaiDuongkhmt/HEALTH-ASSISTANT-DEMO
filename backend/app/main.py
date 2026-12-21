@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -33,9 +34,34 @@ log = logging.getLogger("health-assistant")
 
 
 # ------------------------------------------------------------- request models
+RELATIONS = {
+    "self": "Bản thân",
+    "child": "Con",
+    "parent": "Bố/Mẹ",
+    "spouse": "Vợ/Chồng",
+    "grandparent": "Ông/Bà",
+    "sibling": "Anh/Chị/Em",
+    "other": "Người thân khác",
+}
+Relation = Literal["self", "child", "parent", "spouse", "grandparent", "sibling", "other"]
+MAX_PATIENTS = 20
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    patient_id: str
     session_id: str | None = None
+
+
+class PatientCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    relation: Relation
+    values: dict[str, str] = {}
+
+
+class PatientUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    relation: Relation | None = None
 
 
 class ProfileUpdate(BaseModel):
@@ -91,6 +117,31 @@ def current_user(request: Request) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def describe_patient(patient: dict) -> str:
+    """Câu cho Claude biết hồ sơ đang trò chuyện là của ai."""
+    name, rel = patient["name"], patient["relation"]
+    if rel == "self":
+        return f"Hồ sơ đang được tư vấn: chính người dùng, tên {name}."
+    return (
+        f"Hồ sơ đang được tư vấn: {name} ({RELATIONS.get(rel, 'người thân').lower()} của người dùng). "
+        f"Người dùng đang hỏi thay cho {name}; thông tin sức khoẻ dưới đây là của {name}, không phải của người dùng."
+    )
+
+
+def check_profile_values(values: dict[str, str]) -> None:
+    unknown = set(values) - set(PROFILE_KEYS)
+    if unknown:
+        raise HTTPException(422, f"Trường không hợp lệ: {', '.join(sorted(unknown))}")
+    born = values.get("birth_date", "").strip()
+    if born:
+        try:
+            ok = date(1900, 1, 1) <= date.fromisoformat(born) <= date.today()
+        except ValueError:
+            ok = False
+        if not ok:
+            raise HTTPException(422, "Ngày sinh không hợp lệ (định dạng YYYY-MM-DD, không ở tương lai)")
+
+
 def create_app(settings: Settings | None = None, client=None, in_memory: bool = False) -> FastAPI:
     settings = settings or get_settings()
 
@@ -111,9 +162,16 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     def svc(request: Request) -> Services:
         return request.app.state.svc
 
+    def own_patient(request: Request, patient_id: str, user: User) -> dict:
+        p = svc(request).memory.get_patient(patient_id)
+        if not p or p["account_id"] != user.id:  # hồ sơ của người khác cũng báo "không tìm thấy"
+            raise HTTPException(404, "Không tìm thấy hồ sơ")
+        return p
+
     def own_session(request: Request, session_id: str, user: User) -> dict:
         s = svc(request).memory.get_session(session_id)
-        if not s or s["user_id"] != user.id:  # phiên của người khác cũng báo "không tìm thấy"
+        p = svc(request).memory.get_patient(s["user_id"]) if s else None
+        if not s or not p or p["account_id"] != user.id:
             raise HTTPException(404, "Không tìm thấy phiên")
         return s
 
@@ -154,11 +212,14 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     @app.post("/api/chat", summary="Hỏi đáp (Server-Sent Events)")
     async def chat(req: ChatRequest, request: Request, user: CurrentUser):
         agent = svc(request).agent
+        patient = own_patient(request, req.patient_id, user)
         if req.session_id and svc(request).memory.get_session(req.session_id):
-            own_session(request, req.session_id, user)
+            if own_session(request, req.session_id, user)["user_id"] != patient["id"]:
+                raise HTTPException(404, "Không tìm thấy phiên")
+        subject = describe_patient(patient)
 
         async def events():
-            async for ev in agent.run_turn(req.session_id, req.message, user.id):
+            async for ev in agent.run_turn(req.session_id, req.message, patient["id"], subject):
                 yield f"event: {ev['type']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(
@@ -167,8 +228,9 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
 
     # -------------------------------------------------------------- sessions
     @app.get("/api/sessions")
-    def list_sessions(request: Request, user: CurrentUser):
-        return svc(request).memory.list_sessions(user.id)
+    def list_sessions(patient_id: str, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        return svc(request).memory.list_sessions(patient_id)
 
     @app.get("/api/sessions/{session_id}")
     def get_session(session_id: str, request: Request, user: CurrentUser):
@@ -183,24 +245,57 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         svc(request).memory.delete_session(session_id)
         return {"ok": True}
 
-    # --------------------------------------------------------------- profile
-    @app.get("/api/profile")
-    def get_profile(request: Request, user: CurrentUser):
-        return {"fields": PROFILE_KEYS, "values": svc(request).memory.get_profile(user.id)}
+    # -------------------------------------------------------------- patients
+    @app.get("/api/patients", summary="Danh sách hồ sơ của tài khoản")
+    def list_patients(request: Request, user: CurrentUser):
+        return {"relations": RELATIONS, "patients": svc(request).memory.list_patients(user.id)}
 
-    @app.put("/api/profile")
-    def update_profile(body: ProfileUpdate, request: Request, user: CurrentUser):
+    @app.post("/api/patients", summary="Tạo hồ sơ mới (kèm thông tin sức khoẻ ban đầu)", status_code=201)
+    def create_patient(body: PatientCreate, request: Request, user: CurrentUser):
         mem = svc(request).memory
-        unknown = set(body.values) - set(PROFILE_KEYS)
-        if unknown:
-            raise HTTPException(422, f"Trường không hợp lệ: {', '.join(sorted(unknown))}")
+        check_profile_values(body.values)
+        if len(mem.list_patients(user.id)) >= MAX_PATIENTS:
+            raise HTTPException(409, f"Mỗi tài khoản tối đa {MAX_PATIENTS} hồ sơ")
+        if not body.name.strip():
+            raise HTTPException(422, "Tên hồ sơ không được để trống")
+        patient = mem.create_patient(user.id, body.name, body.relation)
         for k, v in body.values.items():
-            mem.set_profile_fact(k, v, user.id)
-        return {"values": mem.get_profile(user.id)}
+            mem.set_profile_fact(k, v, patient["id"])
+        return patient
 
-    @app.delete("/api/profile")
-    def clear_profile(request: Request, user: CurrentUser):
-        svc(request).memory.clear_profile(user.id)
+    @app.patch("/api/patients/{patient_id}", summary="Đổi tên / quan hệ của hồ sơ")
+    def update_patient(patient_id: str, body: PatientUpdate, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        if body.name is not None and not body.name.strip():
+            raise HTTPException(422, "Tên hồ sơ không được để trống")
+        svc(request).memory.update_patient(patient_id, body.name, body.relation)
+        p = svc(request).memory.get_patient(patient_id)
+        return {k: p[k] for k in ("id", "name", "relation", "created_at")}
+
+    @app.delete("/api/patients/{patient_id}", summary="Xoá hồ sơ cùng lịch sử trò chuyện")
+    def delete_patient(patient_id: str, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        svc(request).memory.delete_patient(patient_id)
+        return {"ok": True}
+
+    @app.get("/api/patients/{patient_id}/profile")
+    def get_profile(patient_id: str, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        return {"fields": PROFILE_KEYS, "values": svc(request).memory.get_profile(patient_id)}
+
+    @app.put("/api/patients/{patient_id}/profile")
+    def update_profile(patient_id: str, body: ProfileUpdate, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        check_profile_values(body.values)
+        mem = svc(request).memory
+        for k, v in body.values.items():
+            mem.set_profile_fact(k, v, patient_id)
+        return {"values": mem.get_profile(patient_id)}
+
+    @app.delete("/api/patients/{patient_id}/profile")
+    def clear_profile(patient_id: str, request: Request, user: CurrentUser):
+        own_patient(request, patient_id, user)
+        svc(request).memory.clear_profile(patient_id)
         return {"ok": True}
 
     # ------------------------------------------------------------- knowledge

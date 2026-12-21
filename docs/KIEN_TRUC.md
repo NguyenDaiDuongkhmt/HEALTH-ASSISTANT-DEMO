@@ -100,7 +100,10 @@ sequenceDiagram
 | Ngắn hạn: Session events | SQLite `events` | Message gửi cho Claude (kể cả tool_use, thinking) | Theo phiên |
 | Ngắn hạn: Session state | SQLite `sessions.state` | Bản tóm tắt, vị trí bắt đầu ngữ cảnh, cờ tóm tắt | Theo phiên |
 | Lịch sử hiển thị | SQLite `turns` | Câu hỏi, câu trả lời, nguồn, tool đã gọi | Theo phiên |
-| Dài hạn: Hồ sơ sức khoẻ | SQLite `profile_facts` | Tuổi, bệnh nền, dị ứng, thuốc... (khoá cố định) | Qua mọi phiên |
+| Hồ sơ | SQLite `patients` | Tên, quan hệ với chủ tài khoản (bản thân, con, bố mẹ...) | Theo tài khoản |
+| Dài hạn: Thông tin sức khoẻ | SQLite `profile_facts` | Ngày sinh, giới tính, bệnh nền, dị ứng, thuốc... (khoá cố định) | Theo hồ sơ, qua mọi phiên |
+
+Một tài khoản có nhiều hồ sơ; phiên trò chuyện và thông tin sức khoẻ gắn với từng hồ sơ. Đầu mỗi phiên, hệ thống gửi cho Claude một system message cho biết hồ sơ là của ai (chính người dùng hay người thân được hỏi thay) kèm thông tin sức khoẻ, tuổi tính từ ngày sinh.
 
 Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn bản tự do, giúp tránh lưu thông tin không cần thiết, dễ hiển thị và dễ xoá (quyền riêng tư). Agent ghi bằng tool `save_user_profile`, người dùng sửa trong trang Hồ sơ.
 

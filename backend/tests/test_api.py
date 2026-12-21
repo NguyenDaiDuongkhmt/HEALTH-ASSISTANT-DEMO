@@ -20,24 +20,39 @@ def test_api_end_to_end(settings):
         token = http.post("/api/auth/register", json={"username": "an_nguyen", "password": "matkhau1"}).json()["token"]
         http.headers["Authorization"] = f"Bearer {token}"
 
-        r = http.post("/api/chat", json={"message": "Xin chào"})
+        # Tạo hồ sơ (như sau khi hoàn tất các câu hỏi khi tạo hồ sơ)
+        assert http.get("/api/patients").json()["patients"] == []
+        r = http.post("/api/patients", json={"name": "Bé Na", "relation": "child",
+                                              "values": {"sex": "Nữ", "birth_date": "2023-05-10"}})
+        assert r.status_code == 201
+        pid = r.json()["id"]
+        assert http.post("/api/patients", json={"name": "X", "relation": "self", "values": {"birth_date": "2999-01-01"}}).status_code == 422
+        assert http.post("/api/patients", json={"name": "X", "relation": "boss"}).status_code == 422
+
+        r = http.post("/api/chat", json={"message": "Xin chào", "patient_id": pid})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
         events = parse_sse(r.text)
         assert events[-1]["type"] == "done"
         sid = events[-1]["session_id"]
 
-        sessions = http.get("/api/sessions").json()
+        sessions = http.get("/api/sessions", params={"patient_id": pid}).json()
         assert sessions[0]["id"] == sid and sessions[0]["title"] == "Xin chào"
         detail = http.get(f"/api/sessions/{sid}").json()
         assert detail["turns"][0]["answer"].startswith("Chào bạn")
 
-        # Hồ sơ sức khoẻ
-        assert http.put("/api/profile", json={"values": {"age": "35", "allergies": "tôm"}}).status_code == 200
-        assert http.get("/api/profile").json()["values"] == {"age": "35", "allergies": "tôm"}
-        assert http.put("/api/profile", json={"values": {"age": ""}}).json()["values"] == {"allergies": "tôm"}
-        assert http.put("/api/profile", json={"values": {"hack": "x"}}).status_code == 422
-        http.delete("/api/profile")
-        assert http.get("/api/profile").json()["values"] == {}
+        # Claude được cho biết đang tư vấn cho ai
+        sys_notes = [m["content"] for m in client.requests[0]["messages"] if m["role"] == "system"]
+        assert "Bé Na (con của người dùng)" in sys_notes[0] and "Tuổi hiện tại" in sys_notes[0]
+
+        # Thông tin sức khoẻ của hồ sơ
+        prof = f"/api/patients/{pid}/profile"
+        assert http.put(prof, json={"values": {"allergies": "tôm"}}).status_code == 200
+        assert http.get(prof).json()["values"] == {"sex": "Nữ", "birth_date": "2023-05-10", "allergies": "tôm"}
+        assert http.put(prof, json={"values": {"allergies": ""}}).json()["values"] == {"sex": "Nữ", "birth_date": "2023-05-10"}
+        assert http.put(prof, json={"values": {"hack": "x"}}).status_code == 422
+        http.delete(prof)
+        assert http.get(prof).json()["values"] == {}
+        assert http.patch(f"/api/patients/{pid}", json={"name": "Na"}).json()["name"] == "Na"
 
         # Kho tri thức
         docs = http.get("/api/knowledge/documents").json()
@@ -56,6 +71,12 @@ def test_api_end_to_end(settings):
 
         http.delete(f"/api/sessions/{sid}")
         assert http.get(f"/api/sessions/{sid}").status_code == 404
+
+        # Xoá hồ sơ xoá luôn lịch sử
+        http.post("/api/chat", json={"message": "Chào lần nữa", "patient_id": pid})
+        assert http.delete(f"/api/patients/{pid}").status_code == 200
+        assert http.get("/api/patients").json()["patients"] == []
+        assert http.get("/api/sessions", params={"patient_id": pid}).status_code == 404
 
 
 def test_index_persists_between_restarts(settings):
@@ -93,14 +114,18 @@ def test_auth_flow(settings):
         h = {"Authorization": f"Bearer {ok.json()['token']}"}
         assert http.get("/api/auth/me", headers=h).json() == {"username": "binh"}
 
-        # dữ liệu tách biệt giữa người dùng
-        http.put("/api/profile", json={"values": {"age": "40"}}, headers=h)
+        # dữ liệu tách biệt giữa các tài khoản
+        pid = http.post("/api/patients", json={"name": "Bình", "relation": "self"}, headers=h).json()["id"]
         other = http.post("/api/auth/register", json={"username": "chi", "password": "bimat456"}).json()["token"]
         h2 = {"Authorization": f"Bearer {other}"}
-        assert http.get("/api/profile", headers=h2).json()["values"] == {}
-        sid = http.app.state.svc.memory.create_session(http.app.state.svc.auth.user_for_token(ok.json()["token"]).id)
+        assert http.get("/api/patients", headers=h2).json()["patients"] == []
+        assert http.get(f"/api/patients/{pid}/profile", headers=h2).status_code == 404
+        assert http.delete(f"/api/patients/{pid}", headers=h2).status_code == 404
+        assert http.post("/api/chat", json={"message": "hi", "patient_id": pid}, headers=h2).status_code == 404
+        sid = http.app.state.svc.memory.create_session(pid)
         assert http.get(f"/api/sessions/{sid}", headers=h2).status_code == 404
-        assert http.post("/api/chat", json={"message": "hi", "session_id": sid}, headers=h2).status_code == 404
+        pid2 = http.post("/api/patients", json={"name": "Chi", "relation": "self"}, headers=h2).json()["id"]
+        assert http.post("/api/chat", json={"message": "hi", "patient_id": pid2, "session_id": sid}, headers=h2).status_code == 404
 
         http.post("/api/auth/logout", headers=h)
         assert http.get("/api/auth/me", headers=h).status_code == 401

@@ -136,8 +136,13 @@ class HealthAgent:
         return self.client.messages.stream(**kwargs)
 
     # ------------------------------------------------------------------- turn
-    async def run_turn(self, session_id: str | None, question: str, user_id: str = "default") -> AsyncIterator[dict]:
-        """Xử lý một câu hỏi, phát ra các sự kiện cho giao diện (stream)."""
+    async def run_turn(
+        self, session_id: str | None, question: str, user_id: str = "default", subject: str = ""
+    ) -> AsyncIterator[dict]:
+        """Xử lý một câu hỏi, phát ra các sự kiện cho giao diện (stream).
+
+        user_id: id hồ sơ đang được tư vấn; subject: câu mô tả hồ sơ đó là của ai.
+        """
         question = question.strip()
         is_new = session_id is None or self.memory.get_session(session_id) is None
         session_id = self.memory.create_session(user_id, session_id)
@@ -167,9 +172,9 @@ class HealthAgent:
         new_messages: list[dict] = [{"role": "user", "content": [{"type": "text", "text": user_text}]}]
 
         notes = []
-        profile_hash = hashlib.md5(json.dumps(profile, sort_keys=True).encode()).hexdigest()
+        profile_hash = hashlib.md5(json.dumps([subject, profile], sort_keys=True).encode()).hexdigest()
         if not history or state.get("profile_hash") != profile_hash:
-            notes.append(PROFILE_NOTE_TEMPLATE.format(profile=format_profile(profile)))
+            notes.append(PROFILE_NOTE_TEMPLATE.format(subject=subject or "Hồ sơ đang được tư vấn:", profile=format_profile(profile)).strip())
         if guard.model_note():
             notes.append(guard.model_note())
         if notes:

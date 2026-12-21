@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, streamChat, type ChatEvent } from '../api'
+import { api, streamChat, RELATION_LABELS, type ChatEvent, type Patient } from '../api'
 import { MessageView, type UIMessage } from './Message'
 
 const SUGGESTIONS = [
@@ -12,12 +12,13 @@ const SUGGESTIONS = [
 ]
 
 interface Props {
+  patient: Patient
   sessionId: string | null
   onSessionChange: (id: string) => void
   onTurnFinished: () => void
 }
 
-export default function ChatView({ sessionId, onSessionChange, onTurnFinished }: Props) {
+export default function ChatView({ patient, sessionId, onSessionChange, onTurnFinished }: Props) {
   const [messages, setMessages] = useState<UIMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,7 +95,7 @@ export default function ChatView({ sessionId, onSessionChange, onTurnFinished }:
     const ctrl = new AbortController()
     abortRef.current = ctrl
     try {
-      await streamChat(q, activeSession.current, handle, ctrl.signal)
+      await streamChat(q, patient.id, activeSession.current, handle, ctrl.signal)
     } catch (e) {
       if (!ctrl.signal.aborted) update((m) => ({ ...m, error: `Không kết nối được máy chủ: ${(e as Error).message}` }))
     } finally {
@@ -112,9 +113,13 @@ export default function ChatView({ sessionId, onSessionChange, onTurnFinished }:
           <div className="welcome">
             <div className="welcome-icon">✚</div>
             <h1>Xin chào! Tôi là Trợ lý Sức khoẻ</h1>
+            <p className="welcome-patient">
+              Đang trò chuyện cho hồ sơ <b>{patient.name}</b>
+              {patient.relation !== 'self' && <> ({RELATION_LABELS[patient.relation].toLowerCase()} của bạn)</>}
+            </p>
             <p>
               Hỏi tôi về triệu chứng, bệnh thường gặp, dinh dưỡng, thuốc, sơ cứu… Câu trả lời dựa trên tài liệu y khoa
-              và có trích dẫn nguồn.
+              và có trích dẫn nguồn, điều chỉnh theo thông tin sức khoẻ trong hồ sơ.
             </p>
             <div className="suggestions">
               {SUGGESTIONS.map((s) => (

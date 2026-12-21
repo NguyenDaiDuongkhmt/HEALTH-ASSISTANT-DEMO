@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, auth, type SessionInfo } from './api'
+import { api, auth, RELATION_LABELS, type Patient, type SessionInfo } from './api'
 import AuthView from './components/AuthView'
 import ChatView from './components/ChatView'
 import KnowledgeView from './components/KnowledgeView'
 import ProfileView from './components/ProfileView'
+import ProfileWizard from './components/ProfileWizard'
 
 type Tab = 'chat' | 'profile' | 'knowledge'
 
@@ -22,15 +23,36 @@ export default function App() {
   return <MainApp key={user} username={user} onLogout={() => setUser(null)} />
 }
 
+function initials(name: string) {
+  const words = name.trim().split(/\s+/)
+  return (words.length > 1 ? words[words.length - 1] : words[0]).slice(0, 1).toUpperCase()
+}
+
 function MainApp({ username, onLogout }: { username: string; onLogout: () => void }) {
+  const activeKey = `health-assistant-patient:${username}`
   const [tab, setTab] = useState<Tab>('chat')
+  const [patients, setPatients] = useState<Patient[] | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(activeKey))
+  const [creating, setCreating] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  const refresh = useCallback(() => {
-    api.sessions().then(setSessions).catch(() => {})
+  const active = patients?.find((p) => p.id === activeId) ?? patients?.[0] ?? null
+
+  useEffect(() => {
+    api.patients().then(setPatients).catch(() => setPatients([]))
   }, [])
+
+  useEffect(() => {
+    if (active) localStorage.setItem(activeKey, active.id)
+  }, [active, activeKey])
+
+  const refresh = useCallback(() => {
+    if (active) api.sessions(active.id).then(setSessions).catch(() => {})
+    else setSessions([])
+  }, [active])
 
   useEffect(() => {
     refresh()
@@ -48,11 +70,36 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
     setMenuOpen(false)
   }
 
+  const switchTo = (id: string) => {
+    setActiveId(id)
+    setPickerOpen(false)
+    open(null)
+  }
+
   const remove = async (id: string) => {
     if (!confirm('Xoá cuộc trò chuyện này?')) return
     await api.deleteSession(id)
     if (id === sessionId) setSessionId(null)
     refresh()
+  }
+
+  const created = (p: Patient) => {
+    setPatients((list) => [...(list ?? []), p])
+    setCreating(false)
+    switchTo(p.id)
+  }
+
+  const deleted = () => {
+    const rest = (patients ?? []).filter((p) => p.id !== active?.id)
+    setPatients(rest)
+    setActiveId(rest[0]?.id ?? null)
+    open(null)
+  }
+
+  if (patients === null) return <div className="auth-page"><span className="spinner" /></div>
+  // Chưa có hồ sơ nào, hoặc đang tạo hồ sơ mới: hiện các câu hỏi tạo hồ sơ
+  if (creating || !active) {
+    return <ProfileWizard canClose={!!active} onClose={() => setCreating(false)} onCreated={created} />
   }
 
   return (
@@ -62,21 +109,57 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
           <span className="logo">✚</span>
           <b>Trợ lý Sức khoẻ</b>
         </div>
+
+        <div className="patient-picker">
+          <button className="patient-current" onClick={() => setPickerOpen((v) => !v)} aria-expanded={pickerOpen}>
+            <span className="patient-avatar">{initials(active.name)}</span>
+            <span className="patient-info">
+              <b>{active.name}</b>
+              <small>{RELATION_LABELS[active.relation]}</small>
+            </span>
+            <span className="caret-down">▾</span>
+          </button>
+          {pickerOpen && (
+            <>
+              <div className="picker-backdrop" onClick={() => setPickerOpen(false)} />
+              <ul className="patient-menu">
+                {patients.map((p) => (
+                  <li key={p.id}>
+                    <button className={p.id === active.id ? 'active' : ''} onClick={() => switchTo(p.id)}>
+                      <span className="patient-avatar small">{initials(p.name)}</span>
+                      <span className="patient-info">
+                        <b>{p.name}</b>
+                        <small>{RELATION_LABELS[p.relation]}</small>
+                      </span>
+                      {p.id === active.id && <span className="check">✓</span>}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button className="add-patient" onClick={() => { setPickerOpen(false); setMenuOpen(false); setCreating(true) }}>
+                    + Tạo hồ sơ mới
+                  </button>
+                </li>
+              </ul>
+            </>
+          )}
+        </div>
+
         <button className="new-chat" onClick={() => open(null)}>
           + Cuộc trò chuyện mới
         </button>
         <nav>
-          <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
+          <button className={tab === 'chat' ? 'active' : ''} onClick={() => { setTab('chat'); setMenuOpen(false) }}>
             💬 Trò chuyện
           </button>
           <button className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setMenuOpen(false) }}>
-            🩺 Hồ sơ sức khoẻ
+            🩺 Thông tin hồ sơ
           </button>
           <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
             📚 Kho tri thức
           </button>
         </nav>
-        <div className="history-title">Lịch sử</div>
+        <div className="history-title">Lịch sử của {active.name}</div>
         <ul className="history">
           {sessions.map((s) => (
             <li key={s.id} className={s.id === sessionId && tab === 'chat' ? 'active' : ''}>
@@ -101,11 +184,25 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
         <button className="menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Mở menu">
           ☰
         </button>
-        {/* Giữ ChatView luôn được mount để câu trả lời đang stream không bị gián đoạn khi chuyển tab */}
+        {/* Giữ ChatView luôn được mount để câu trả lời đang stream không bị gián đoạn khi chuyển tab.
+            key: đổi hồ sơ thì bắt đầu khung chat mới */}
         <div className="view" style={{ display: tab === 'chat' ? 'flex' : 'none' }}>
-          <ChatView sessionId={sessionId} onSessionChange={(id) => setSessionId(id)} onTurnFinished={refresh} />
+          <ChatView
+            key={active.id}
+            patient={active}
+            sessionId={sessionId}
+            onSessionChange={(id) => setSessionId(id)}
+            onTurnFinished={refresh}
+          />
         </div>
-        {tab === 'profile' && <ProfileView />}
+        {tab === 'profile' && (
+          <ProfileView
+            key={active.id}
+            patient={active}
+            onChanged={(p) => setPatients((list) => (list ?? []).map((x) => (x.id === p.id ? p : x)))}
+            onDeleted={deleted}
+          />
+        )}
         {tab === 'knowledge' && <KnowledgeView />}
       </main>
     </div>

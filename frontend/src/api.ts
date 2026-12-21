@@ -32,6 +32,25 @@ export interface Turn {
   alert: Alert | null
 }
 
+export type Relation = 'self' | 'child' | 'parent' | 'spouse' | 'grandparent' | 'sibling' | 'other'
+
+export interface Patient {
+  id: string
+  name: string
+  relation: Relation
+  created_at: number
+}
+
+export const RELATION_LABELS: Record<Relation, string> = {
+  self: 'Bản thân',
+  child: 'Con',
+  parent: 'Bố/Mẹ',
+  spouse: 'Vợ/Chồng',
+  grandparent: 'Ông/Bà',
+  sibling: 'Anh/Chị/Em',
+  other: 'Người thân khác',
+}
+
 export interface SessionInfo {
   id: string
   title: string
@@ -99,6 +118,7 @@ async function json<T>(res: Response): Promise<T> {
 
 export async function streamChat(
   message: string,
+  patientId: string,
   sessionId: string | null,
   onEvent: (ev: ChatEvent) => void,
   signal?: AbortSignal,
@@ -106,7 +126,7 @@ export async function streamChat(
   const res = await authFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, session_id: sessionId }),
+    body: JSON.stringify({ message, patient_id: patientId, session_id: sessionId }),
     signal,
   })
   if (res.status === 401) throw new ApiError(401, 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
@@ -150,18 +170,34 @@ export const api = {
   me: () => authFetch('/api/auth/me').then((r) => json<{ username: string }>(r)),
   logout: () => authFetch('/api/auth/logout', { method: 'POST' }).then((r) => json(r)),
 
-  sessions: () => authFetch('/api/sessions').then((r) => json<SessionInfo[]>(r)),
+  patients: () => authFetch('/api/patients').then((r) => json<{ patients: Patient[] }>(r)).then((r) => r.patients),
+  createPatient: (name: string, relation: Relation, values: Record<string, string>) =>
+    authFetch('/api/patients', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, relation, values }),
+    }).then((r) => json<Patient>(r)),
+  updatePatient: (id: string, changes: { name?: string; relation?: Relation }) =>
+    authFetch(`/api/patients/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    }).then((r) => json<Patient>(r)),
+  deletePatient: (id: string) => authFetch(`/api/patients/${id}`, { method: 'DELETE' }).then((r) => json(r)),
+
+  sessions: (patientId: string) =>
+    authFetch(`/api/sessions?patient_id=${encodeURIComponent(patientId)}`).then((r) => json<SessionInfo[]>(r)),
   session: (id: string) => authFetch(`/api/sessions/${id}`).then((r) => json<{ id: string; title: string; turns: Turn[] }>(r)),
   deleteSession: (id: string) => authFetch(`/api/sessions/${id}`, { method: 'DELETE' }).then((r) => json(r)),
 
-  profile: () => authFetch('/api/profile').then((r) => json<{ fields: Record<string, string>; values: Record<string, string> }>(r)),
-  saveProfile: (values: Record<string, string>) =>
-    authFetch('/api/profile', {
+  profile: (patientId: string) => authFetch(`/api/patients/${patientId}/profile`).then((r) => json<{ fields: Record<string, string>; values: Record<string, string> }>(r)),
+  saveProfile: (patientId: string, values: Record<string, string>) =>
+    authFetch(`/api/patients/${patientId}/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ values }),
     }).then((r) => json<{ values: Record<string, string> }>(r)),
-  clearProfile: () => authFetch('/api/profile', { method: 'DELETE' }).then((r) => json(r)),
+  clearProfile: (patientId: string) => authFetch(`/api/patients/${patientId}/profile`, { method: 'DELETE' }).then((r) => json(r)),
 
   documents: () =>
     authFetch('/api/knowledge/documents').then((r) =>
