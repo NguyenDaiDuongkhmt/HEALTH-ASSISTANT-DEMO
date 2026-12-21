@@ -41,6 +41,15 @@ const YES_NO_UNSURE: Option[] = [
   { value: 'unsure', label: 'Không chắc' },
 ]
 
+/** "dương văn a" -> "Dương Văn A": viết hoa chữ đầu mỗi từ, giữ nguyên phần còn lại. */
+function capitalizeName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1))
+    .join(' ')
+}
+
 function ageInYears(iso?: string): number | null {
   if (!iso) return null
   const b = new Date(iso + 'T00:00:00')
@@ -131,8 +140,11 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
   const back = () => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))
 
   const submitText = (skip = false) => {
-    const value = skip ? '' : text.trim()
-    if (step === 'name' && !value) return setError('Vui lòng nhập tên.')
+    let value = skip ? '' : text.trim()
+    if (step === 'name') {
+      if (!value) return setError('Vui lòng nhập tên.')
+      value = capitalizeName(value)
+    }
     goNext({ ...answers, [step]: value })
   }
 
@@ -191,7 +203,7 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
       textStep = { placeholder: self ? 'Nhập tên của bạn' : 'VD: Bé Na, Bố, Mẹ…', optional: false }
       break
     case 'sex':
-      title = self ? `Chào ${name}, giới tính sinh học của bạn là gì?` : `Giới tính sinh học của ${name} là gì?`
+      title = 'Giới tính?'
       hint = 'Một số bệnh có nguy cơ khác nhau giữa nam và nữ, nên thông tin này giúp tư vấn chính xác hơn.'
       options = [
         { value: 'Nữ', label: 'Nữ' },
@@ -199,7 +211,7 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
       ]
       break
     case 'birth':
-      title = self ? 'Ngày sinh của bạn là ngày nào?' : `Ngày sinh của ${name} là ngày nào?`
+      title = 'Ngày sinh?'
       hint = 'Ví dụ: 22 01 1990. Tuổi ảnh hưởng nhiều đến lời khuyên, nhất là với trẻ nhỏ và người cao tuổi.'
       break
     case 'pregnancy':
@@ -222,11 +234,11 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
       ]
       break
     case 'bp':
-      title = `${Subj} đã từng được chẩn đoán tăng huyết áp (cao huyết áp) chưa?`
+      title = `${Subj} có tiền sử bị cao huyết áp không?`
       options = YES_NO_UNSURE
       break
     case 'diabetes':
-      title = `${Subj} có bị đái tháo đường (tiểu đường) không?`
+      title = `${Subj} có tiền sử bị tiểu đường không?`
       options = YES_NO_UNSURE
       break
     case 'conditions':
