@@ -122,6 +122,7 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - So sánh giá trị băm bằng `hmac.compare_digest` (thời gian hằng). Tên không tồn tại vẫn được băm thử với một giá trị giả, để kẻ tấn công không đo thời gian mà đoán được tên nào có thật.
 - Đăng nhập thành công nhận một token ngẫu nhiên 256 bit, hết hạn sau 30 ngày; CSDL chỉ lưu SHA-256 của token. Đăng xuất là xoá token.
 - Sai mật khẩu 5 lần trong 5 phút thì tạm khoá tên đăng nhập đó.
+- **Quản trị viên** là một tài khoản tạo sẵn lúc khởi động từ `ADMIN_USERNAME`/`ADMIN_PASSWORD` trong `.env` (cột `users.is_admin`). Đăng ký qua web luôn tạo người dùng thường; tên quản trị viên bị giữ chỗ nên không ai đăng ký trùng được. Chỉ quản trị viên gọi được các API kho tri thức (xem, tìm thử, tải lên, xoá); người khác nhận 403.
 - Mọi API (trừ đăng ký/đăng nhập/health) yêu cầu header `Authorization: Bearer <token>`. Phiên trò chuyện và hồ sơ gắn với `user_id`; truy cập phiên của người khác trả về 404.
 
 ## 5. Đối chiếu với nội dung môn học

@@ -19,7 +19,7 @@ def test_api_end_to_end(settings):
         assert http.get("/api/sessions").status_code == 401  # chưa đăng nhập
         token = http.post("/api/auth/register", json={"username": "an_nguyen", "password": "matkhau1"}).json()["token"]
         http.headers["Authorization"] = f"Bearer {token}"
-        assert http.get("/api/auth/me").json()["is_admin"] is True  # an_nguyen là quản trị viên
+        assert http.get("/api/auth/me").json()["is_admin"] is False  # đăng ký qua web: người dùng thường
 
         # Tạo hồ sơ (như sau khi hoàn tất các câu hỏi khi tạo hồ sơ)
         assert http.get("/api/patients").json()["patients"] == []
@@ -55,7 +55,12 @@ def test_api_end_to_end(settings):
         assert http.get(prof).json()["values"] == {}
         assert http.patch(f"/api/patients/{pid}", json={"name": "Na"}).json()["name"] == "Na"
 
-        # Kho tri thức
+        # Kho tri thức: chỉ tài khoản quản trị tạo sẵn (ADMIN_USERNAME/ADMIN_PASSWORD) mới quản lý được
+        assert http.get("/api/knowledge/documents").status_code == 403
+        user_auth = http.headers["Authorization"]
+        admin = http.post("/api/auth/login", json={"username": "quantri", "password": "matkhau-quantri"}).json()
+        http.headers["Authorization"] = f"Bearer {admin['token']}"
+        assert http.get("/api/auth/me").json() == {"username": "quantri", "is_admin": True}
         docs = http.get("/api/knowledge/documents").json()
         assert len(docs["documents"]) == 20
         hits = http.post("/api/knowledge/search", json={"query": "hen phế quản", "mode": "hybrid"}).json()
@@ -69,6 +74,7 @@ def test_api_end_to_end(settings):
         assert http.post("/api/knowledge/upload", files={"file": ("x.exe", b"x")}).status_code == 415
         assert http.delete("/api/knowledge/documents/viem-ket-mac").json()["removed_chunks"] == 1
         assert not (settings.knowledge_dir / "viem-ket-mac.md").exists()
+        http.headers["Authorization"] = user_auth
 
         http.delete(f"/api/sessions/{sid}")
         assert http.get(f"/api/sessions/{sid}").status_code == 404
@@ -158,3 +164,28 @@ def test_concurrent_requests_do_not_mix_results(settings):
         with ThreadPoolExecutor(16) as pool:
             codes = list(pool.map(lambda c: http.get(c[0], params=c[1], headers=h).status_code, calls))
         assert set(codes) == {200}
+
+
+def test_admin_account_is_precreated_and_cannot_be_claimed(settings):
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        # không ai đăng ký được tên quản trị viên (kể cả khác hoa thường)
+        for name in ("quantri", "QuanTri"):
+            r = http.post("/api/auth/register", json={"username": name, "password": "doanbua123"})
+            assert r.status_code == 409
+        assert http.post("/api/auth/login", json={"username": "quantri", "password": "doanbua123"}).status_code == 401
+        db = http.app.state.svc.auth._conn
+        assert db.execute("SELECT count(*) FROM users WHERE is_admin=1").fetchone()[0] == 1
+
+    # đổi mật khẩu trong .env rồi khởi động lại -> mật khẩu cũ hết hiệu lực
+    settings.admin_password = "matkhau-moi-123"
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        assert http.post("/api/auth/login", json={"username": "quantri", "password": "matkhau-quantri"}).status_code == 401
+        assert http.post("/api/auth/login", json={"username": "quantri", "password": "matkhau-moi-123"}).status_code == 200
+
+    # bỏ cấu hình quản trị -> không còn ai có quyền
+    settings.admin_username, settings.admin_password = "", ""
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        tok = http.post("/api/auth/login", json={"username": "quantri", "password": "matkhau-moi-123"}).json()["token"]
+        h = {"Authorization": f"Bearer {tok}"}
+        assert http.get("/api/auth/me", headers=h).json()["is_admin"] is False
+        assert http.get("/api/knowledge/documents", headers=h).status_code == 403

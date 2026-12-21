@@ -95,6 +95,8 @@ class Services:
             log.info("Đã lập chỉ mục %d đoạn tài liệu", n)
         self.memory = MemoryStore(":memory:" if in_memory else settings.database_path)
         self.auth = AuthStore(":memory:" if in_memory else settings.database_path, scrypt_n=settings.auth_scrypt_n)
+        if not self.auth.ensure_admin(settings.admin_username, settings.admin_password):
+            log.info("Chưa cấu hình ADMIN_USERNAME/ADMIN_PASSWORD: không có tài khoản quản trị kho tri thức")
         self.tools = ToolRegistry(self.knowledge, self.memory, top_k=settings.retrieval_top_k)
         self.agent = HealthAgent(settings, self.tools, self.memory, client=client)
 
@@ -118,8 +120,8 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 
 def admin_user(request: Request, user: CurrentUser) -> User:
-    """Dependency: chỉ tài khoản quản trị (ADMIN_USERNAMES trong .env) mới qua được."""
-    if not request.app.state.svc.settings.is_admin(user.username):
+    """Dependency: chỉ tài khoản quản trị (ADMIN_USERNAME trong .env) mới qua được."""
+    if not user.is_admin:
         raise HTTPException(403, "Chỉ quản trị viên mới được quản lý kho tri thức")
     return user
 
@@ -215,8 +217,8 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"ok": True}
 
     @app.get("/api/auth/me", summary="Người dùng hiện tại")
-    def me(request: Request, user: CurrentUser):
-        return {"username": user.username, "is_admin": svc(request).settings.is_admin(user.username)}
+    def me(user: CurrentUser):
+        return {"username": user.username, "is_admin": user.is_admin}
 
     # ------------------------------------------------------------------ chat
     @app.post("/api/chat", summary="Hỏi đáp (Server-Sent Events)")

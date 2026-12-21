@@ -7,12 +7,17 @@ Bảo mật mật khẩu:
 - So sánh giá trị băm bằng hmac.compare_digest (thời gian hằng) để tránh tấn công đo thời gian.
 - Token đăng nhập là chuỗi ngẫu nhiên 256 bit; CSDL chỉ lưu SHA-256 của token.
 - Sai mật khẩu quá nhiều lần liên tiếp -> tạm khoá đăng nhập tên đó vài phút.
+
+Quản trị viên: chỉ MỘT tài khoản, tạo sẵn từ ADMIN_USERNAME / ADMIN_PASSWORD trong .env lúc
+khởi động (cột users.is_admin). Đăng ký qua web luôn tạo người dùng thường, và tên của quản
+trị viên bị giữ chỗ nên không ai đăng ký trùng được.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import sqlite3
@@ -20,6 +25,9 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+log = logging.getLogger("health-assistant.auth")
+ADMIN_PASSWORD_MIN = 8
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,32}$")
 PASSWORD_MIN, PASSWORD_MAX = 6, 128
@@ -61,6 +69,7 @@ class AuthError(Exception):
 class User:
     id: str
     username: str
+    is_admin: bool = False
 
 
 def hash_password(password: str, *, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> str:
@@ -108,7 +117,12 @@ class AuthStore:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(users)")}
+        if "is_admin" not in cols:  # CSDL tạo từ phiên bản cũ
+            self._conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+            self._conn.commit()
         self._lock = threading.Lock()
+        self._reserved: set[str] = set()  # tên không cho đăng ký (tên quản trị viên)
         self._scrypt_n = scrypt_n
         # Giá trị băm giả để thời gian xử lý "tên không tồn tại" giống "sai mật khẩu"
         self._dummy_hash = hash_password(secrets.token_hex(8), n=scrypt_n)
@@ -130,7 +144,7 @@ class AuthStore:
             raise AuthError(422, "Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới.")
         if not (PASSWORD_MIN <= len(password) <= PASSWORD_MAX):
             raise AuthError(422, f"Mật khẩu phải dài từ {PASSWORD_MIN} đến {PASSWORD_MAX} ký tự.")
-        if self.username_taken(username):
+        if username.lower() in self._reserved or self.username_taken(username):
             raise AuthError(409, "Tên đăng nhập đã tồn tại, vui lòng chọn tên khác.")
         user = User(id="u_" + secrets.token_hex(8), username=username)
         try:
@@ -143,8 +157,49 @@ class AuthStore:
         return user
 
     def username_taken(self, username: str) -> bool:
+        if username.strip().lower() in self._reserved:
+            return True
         row = self._exec("SELECT 1 FROM users WHERE username=?", (username.strip(),)).fetchone()
         return row is not None
+
+    # ---------------------------------------------------------------- admin
+    def ensure_admin(self, username: str, password: str) -> bool:
+        """Tạo/cập nhật tài khoản quản trị từ cấu hình. Trả về True nếu có quản trị viên.
+
+        Chạy mỗi lần khởi động: đổi ADMIN_PASSWORD trong .env rồi khởi động lại là đổi mật khẩu.
+        Mọi tài khoản khác bị gỡ quyền, nên luôn chỉ có đúng tài khoản trong .env là quản trị viên.
+        """
+        username = username.strip()
+        if username:
+            self._reserved.add(username.lower())
+        if not username or not password:
+            self._exec("UPDATE users SET is_admin=0 WHERE is_admin=1")
+            if username:
+                log.warning("Có ADMIN_USERNAME nhưng thiếu ADMIN_PASSWORD: chưa tạo tài khoản quản trị")
+            return False
+        if not USERNAME_RE.match(username):
+            raise ValueError("ADMIN_USERNAME dài 3–32 ký tự, chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới")
+        if len(password) < ADMIN_PASSWORD_MIN:
+            raise ValueError(f"ADMIN_PASSWORD phải dài ít nhất {ADMIN_PASSWORD_MIN} ký tự")
+
+        row = self._exec("SELECT id, password_hash, is_admin FROM users WHERE username=?", (username,)).fetchone()
+        if row is None:
+            uid = "u_" + secrets.token_hex(8)
+            self._exec(
+                "INSERT INTO users(id, username, password_hash, created_at, is_admin) VALUES (?,?,?,?,1)",
+                (uid, username, hash_password(password, n=self._scrypt_n), time.time()),
+            )
+            log.info("Đã tạo tài khoản quản trị '%s'", username)
+        else:
+            uid = row["id"]
+            if not row["is_admin"]:
+                log.warning("Tài khoản '%s' đã có từ trước: chuyển thành quản trị viên và đặt lại mật khẩu", username)
+                self._exec("DELETE FROM auth_tokens WHERE user_id=?", (uid,))  # đăng xuất mọi phiên cũ
+            if not verify_password(password, row["password_hash"]):
+                self._exec("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password, n=self._scrypt_n), uid))
+            self._exec("UPDATE users SET is_admin=1 WHERE id=?", (uid,))
+        self._exec("UPDATE users SET is_admin=0 WHERE is_admin=1 AND id<>?", (uid,))
+        return True
 
     # ---------------------------------------------------------------- login
     def login(self, username: str, password: str) -> tuple[User, str]:
@@ -155,13 +210,15 @@ class AuthStore:
             wait = int(LOCKOUT_SECONDS - (now - recent[0])) // 60 + 1
             raise AuthError(429, f"Sai mật khẩu quá nhiều lần. Vui lòng thử lại sau khoảng {wait} phút.")
 
-        row = self._exec("SELECT id, username, password_hash FROM users WHERE username=?", (username.strip(),)).fetchone()
+        row = self._exec(
+            "SELECT id, username, password_hash, is_admin FROM users WHERE username=?", (username.strip(),)
+        ).fetchone()
         ok = verify_password(password, row["password_hash"] if row else self._dummy_hash)
         if not row or not ok:
             self._failed[key] = recent + [now]
             raise AuthError(401, "Sai tên đăng nhập hoặc mật khẩu.")
         self._failed.pop(key, None)
-        user = User(id=row["id"], username=row["username"])
+        user = User(id=row["id"], username=row["username"], is_admin=bool(row["is_admin"]))
         return user, self.issue_token(user.id)
 
     def issue_token(self, user_id: str) -> str:
@@ -176,11 +233,11 @@ class AuthStore:
 
     def user_for_token(self, token: str) -> User | None:
         row = self._exec(
-            "SELECT u.id, u.username FROM auth_tokens t JOIN users u ON u.id = t.user_id "
+            "SELECT u.id, u.username, u.is_admin FROM auth_tokens t JOIN users u ON u.id = t.user_id "
             "WHERE t.token_hash=? AND t.expires_at > ?",
             (_token_hash(token), time.time()),
         ).fetchone()
-        return User(id=row["id"], username=row["username"]) if row else None
+        return User(id=row["id"], username=row["username"], is_admin=bool(row["is_admin"])) if row else None
 
     def logout(self, token: str) -> None:
         self._exec("DELETE FROM auth_tokens WHERE token_hash=?", (_token_hash(token),))

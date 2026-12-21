@@ -157,11 +157,11 @@ Khai báo trong `claude_desktop_config.json`:
 | `EMBEDDING_BACKEND` | `hashing` | `hashing` hoặc `sentence-transformers` |
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |
-| `ADMIN_USERNAMES` | trống | Tên đăng nhập của quản trị viên, cách nhau bởi dấu phẩy. Chỉ họ thấy mục Kho tri thức và tải lên/xoá tài liệu |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | trống | Tài khoản quản trị viên, tạo sẵn khi backend khởi động (mật khẩu ≥ 8 ký tự). Chỉ tài khoản này thấy mục Kho tri thức và tải lên/xoá tài liệu. Người đăng ký qua web không thể thành quản trị viên |
 | `AUTH_SCRYPT_N` | `131072` | Độ khó khi băm mật khẩu (scrypt, luỹ thừa của 2) |
 
 ## Giới hạn
 - Kho tri thức mẫu gồm 20 chủ đề phổ thông do nhóm biên soạn từ hướng dẫn của Bộ Y tế, WHO và các hiệp hội chuyên ngành. Cần được chuyên gia y tế rà soát trước khi dùng thực tế.
 - Bộ câu hỏi đánh giá do nhóm tự đặt nên trùng từ vựng nhiều với tài liệu; kết quả BM25 vì thế có thể cao hơn thực tế.
 - Guardrail dựa trên luật từ khoá: nhanh và chắc chắn, nhưng có thể bỏ sót cách diễn đạt lạ. Claude là lớp bảo vệ thứ hai.
-- Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Quản trị viên được khai báo bằng biến `ADMIN_USERNAMES` trong `.env`, chưa có trang quản lý quyền.
+- Đăng nhập dùng token lưu trong `localStorage` của trình duyệt. Khi đưa lên mạng thật cần chạy qua HTTPS. Chỉ có một tài khoản quản trị, khai báo bằng `ADMIN_USERNAME`/`ADMIN_PASSWORD` trong `.env`; chưa có trang quản lý quyền.
