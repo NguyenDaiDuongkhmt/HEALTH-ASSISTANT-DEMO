@@ -178,3 +178,30 @@ def test_chat_tool_reads_care_records(settings):
         data = json.loads(out.content)
         assert data["thuoc_dang_dung"][0]["name"] == "Siro ho"
         assert data["tai_kham_sap_toi"][0]["date"] == "2099-01-01"
+
+
+def test_smtp_errors_are_explained(settings, monkeypatch):
+    import smtplib
+
+    settings.smtp_username, settings.smtp_password = "gui@gmail.com", "sai-mat-khau"
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        h = login(http)
+
+        class RejectLogin:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def starttls(self, **k): pass
+            def login(self, u, p): raise smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted")
+
+        monkeypatch.setattr(smtplib, "SMTP", RejectLogin)
+        r = http.post("/api/account/email", json={"email": "an@gmail.com"}, headers=h)
+        assert r.status_code == 502 and "Mật khẩu ứng dụng" in r.json()["detail"]
+        assert http.get("/api/account/notifications", headers=h).json()["pending_email"] == ""  # mã bị huỷ
+
+        class NoNetwork(RejectLogin):
+            def __init__(self, *a, **k): raise TimeoutError("timed out")
+
+        monkeypatch.setattr(smtplib, "SMTP", NoNetwork)
+        r = http.post("/api/account/email", json={"email": "an@gmail.com"}, headers=h)
+        assert r.status_code == 502 and "Không kết nối được tới smtp.gmail.com" in r.json()["detail"]

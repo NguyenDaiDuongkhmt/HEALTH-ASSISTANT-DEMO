@@ -40,6 +40,29 @@ def vn_date(d: date) -> str:
     return f"{WEEKDAYS[d.weekday()]}, {d.day:02d}/{d.month:02d}/{d.year}"
 
 
+class MailError(Exception):
+    """Lỗi gửi email, kèm lời giải thích tiếng Việt để hiện cho người dùng."""
+
+
+def explain_smtp_error(e: Exception, host: str) -> str:
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        if "gmail" in host:
+            return ("Gmail từ chối đăng nhập. SMTP_PASSWORD phải là Mật khẩu ứng dụng 16 ký tự "
+                    "(tạo ở myaccount.google.com/apppasswords), không phải mật khẩu Gmail; "
+                    "SMTP_USERNAME phải đúng địa chỉ Gmail đã tạo mật khẩu đó.")
+        return "Máy chủ email từ chối đăng nhập: kiểm tra SMTP_USERNAME và SMTP_PASSWORD trong backend/.env."
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return "Địa chỉ email người nhận bị từ chối, bạn kiểm tra lại địa chỉ."
+    if isinstance(e, smtplib.SMTPSenderRefused):
+        return "Địa chỉ gửi bị từ chối: SMTP_FROM phải trùng tài khoản SMTP_USERNAME."
+    if isinstance(e, smtplib.SMTPException):
+        return f"Máy chủ email báo lỗi: {e}"
+    if isinstance(e, (TimeoutError, OSError)):
+        return (f"Không kết nối được tới {host}. Kiểm tra mạng, tường lửa / phần mềm diệt virus, "
+                "hoặc SMTP_HOST / SMTP_PORT trong backend/.env.")
+    return f"Lỗi không xác định khi gửi email: {e}"
+
+
 @dataclass
 class Mail:
     to: str
@@ -80,7 +103,7 @@ class Mailer:
                 smtp.send_message(msg)
 
     async def send(self, to: str, subject: str, body: str) -> None:
-        """Gửi email; lỗi SMTP được ném ra (OSError / smtplib.SMTPException) để nơi gọi xử lý."""
+        """Gửi email; lỗi được ném ra dưới dạng MailError kèm lời giải thích tiếng Việt."""
         mail = Mail(to, subject, body)
         self.outbox.append(mail)
         del self.outbox[:-50]
@@ -88,7 +111,11 @@ class Mailer:
             log.warning("[CHẾ ĐỘ THỬ - chưa cấu hình SMTP, email không được gửi]\nTới: %s\nTiêu đề: %s\n%s",
                         to, subject, body)
             return
-        await asyncio.to_thread(self._send_smtp, mail)
+        try:
+            await asyncio.to_thread(self._send_smtp, mail)
+        except Exception as e:
+            log.error("Gửi email tới %s thất bại: %r", mail.to, e)
+            raise MailError(explain_smtp_error(e, self.s.smtp_host)) from e
         log.info("Đã gửi email '%s'", subject)
 
 

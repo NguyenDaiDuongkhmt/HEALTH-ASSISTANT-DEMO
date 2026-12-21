@@ -26,7 +26,7 @@ from .auth import AuthError, AuthStore, User
 from .care import ParseError, VisitIn, parse_visit_text
 from .config import BACKEND_DIR, Settings, get_settings
 from .memory.store import PROFILE_KEYS, MemoryStore
-from .notify import Mailer, ReminderService
+from .notify import Mailer, MailError, ReminderService
 from .rag.embeddings import build_embedder
 from .rag.ingest import SUPPORTED, chunk_document, read_document
 from .rag.store import KnowledgeStore
@@ -403,10 +403,9 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
                 f"Xin chào {user.username},\n\nMã xác minh email của bạn trong Trợ lý Sức khoẻ là: {code}\n"
                 "Mã có hiệu lực trong 10 phút.\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.",
             )
-        except Exception as e:
+        except MailError as e:
             s.auth.cancel_email_verification(user.id)
-            log.error("Không gửi được email xác minh: %s", e)
-            raise HTTPException(502, "Không gửi được email. Kiểm tra lại địa chỉ, hoặc cấu hình SMTP của máy chủ.") from None
+            raise HTTPException(502, f"Không gửi được email. {e}") from None
         return {"pending_email": email, "mail_configured": s.mailer.configured}
 
     @app.post("/api/account/email/verify", summary="Nhập mã xác minh")
@@ -428,9 +427,8 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         try:
             await s.mailer.send(email, "✅ Email thử từ Trợ lý Sức khoẻ",
                                 "Bạn sẽ nhận nhắc uống thuốc và nhắc tái khám tại địa chỉ này.")
-        except Exception as e:
-            log.error("Không gửi được email thử: %s", e)
-            raise HTTPException(502, "Không gửi được email. Kiểm tra cấu hình SMTP của máy chủ.") from None
+        except MailError as e:
+            raise HTTPException(502, f"Không gửi được email. {e}") from None
         return {"ok": True, "mail_configured": s.mailer.configured}
 
     # ------------------------------------------------------------- knowledge
