@@ -94,18 +94,20 @@ function toProfileValues(a: Answers): Record<string, string> {
 }
 
 interface Props {
-  canClose: boolean
+  /** Chưa có hồ sơ nào: hiện lời giới thiệu "Tạo hồ sơ đầu tiên" */
+  first: boolean
   onClose: () => void
   onCreated: (p: Patient) => void
 }
 
-export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
+export default function ProfileWizard({ first, onClose, onCreated }: Props) {
   const [answers, setAnswers] = useState<Answers>({})
   const [history, setHistory] = useState<StepId[]>(['who'])
   const [text, setText] = useState('')
   const [dob, setDob] = useState({ d: '', m: '', y: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const step = history[history.length - 1]
@@ -169,6 +171,20 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
       setBusy(false)
     }
   }
+
+  // Đã trả lời hoặc đang gõ dở thì hỏi lại trước khi thoát, tránh lỡ tay mất thông tin
+  const dirty = Object.keys(answers).length > 0 || text.trim() !== '' || !!(dob.d || dob.m || dob.y)
+  const requestClose = () => (dirty ? setConfirmClose(true) : onClose())
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || busy) return
+      if (confirmClose) setConfirmClose(false)
+      else requestClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   const onEnter = (e: KeyboardEvent, fn: () => void) => {
     if (e.key === 'Enter') {
@@ -270,11 +286,9 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
         <div className="wizard-progress" aria-hidden>
           <span style={{ width: `${Math.max(4, progress * 100)}%` }} />
         </div>
-        {canClose && (
-          <button className="wizard-close" onClick={onClose} aria-label="Đóng">
-            ×
-          </button>
-        )}
+        <button className="wizard-close" onClick={requestClose} disabled={busy} aria-label="Đóng" title="Đóng">
+          ×
+        </button>
       </div>
 
       <div className="wizard-body">
@@ -283,7 +297,7 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
             ↑ Quay lại
           </button>
         )}
-        {history.length === 1 && !canClose && <p className="wizard-intro">Tạo hồ sơ đầu tiên để bắt đầu</p>}
+        {history.length === 1 && first && <p className="wizard-intro">Tạo hồ sơ đầu tiên để bắt đầu</p>}
 
         <h2 className="wizard-title">{title}</h2>
         {hint && <p className="wizard-hint">{hint}</p>}
@@ -371,6 +385,23 @@ export default function ProfileWizard({ canClose, onClose, onCreated }: Props) {
       </div>
 
       <p className="wizard-foot">Thông tin chỉ dùng để cá nhân hoá lời khuyên và được lưu trong tài khoản của bạn.</p>
+
+      {confirmClose && (
+        <div className="modal-backdrop" onClick={() => setConfirmClose(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="close-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="close-title">Thoát tạo hồ sơ?</h3>
+            <p>Những thông tin bạn vừa nhập sẽ không được lưu.</p>
+            <div className="modal-actions">
+              <button className="primary" autoFocus onClick={() => setConfirmClose(false)}>
+                Tiếp tục tạo hồ sơ
+              </button>
+              <button className="ghost danger" onClick={onClose}>
+                Thoát
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -29,7 +29,7 @@ function initials(name: string) {
 }
 
 function MainApp({ username, onLogout }: { username: string; onLogout: () => void }) {
-  // Chỉ quản trị viên (ADMIN_USERNAMES ở backend) mới thấy mục Kho tri thức
+  // Chỉ quản trị viên (ADMIN_USERNAME ở backend) mới thấy mục Kho tri thức
   const [isAdmin, setIsAdmin] = useState(false)
   useEffect(() => {
     api.me().then((u) => setIsAdmin(u.is_admin)).catch(() => setIsAdmin(false))
@@ -40,6 +40,8 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
   const [patients, setPatients] = useState<Patient[] | null>(null)
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(activeKey))
   const [creating, setCreating] = useState(false)
+  // Người dùng bấm X khi chưa có hồ sơ nào: không tự mở lại các câu hỏi
+  const [wizardDismissed, setWizardDismissed] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -104,8 +106,29 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
 
   if (patients === null) return <div className="auth-page"><span className="spinner" /></div>
   // Chưa có hồ sơ nào, hoặc đang tạo hồ sơ mới: hiện các câu hỏi tạo hồ sơ
-  if (creating || !active) {
-    return <ProfileWizard canClose={!!active} onClose={() => setCreating(false)} onCreated={created} />
+  if (creating || (!active && !wizardDismissed)) {
+    const close = () => {
+      setCreating(false)
+      setWizardDismissed(true)
+    }
+    return <ProfileWizard first={!active} onClose={close} onCreated={created} />
+  }
+  if (!active) {
+    return (
+      <div className="auth-page">
+        <div className="empty-profiles">
+          <span className="logo big">✚</span>
+          <h2>Bạn chưa có hồ sơ nào</h2>
+          <p>Tạo một hồ sơ cho bản thân hoặc người thân để bắt đầu hỏi đáp về sức khoẻ.</p>
+          <button className="primary big" onClick={() => setCreating(true)}>
+            + Tạo hồ sơ
+          </button>
+          <button className="link-button" onClick={logout}>
+            Đăng xuất ({username})
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
