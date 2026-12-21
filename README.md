@@ -100,6 +100,16 @@ npm run dev
 
 Mở http://localhost:5173 (Vite tự chuyển tiếp `/api` sang backend).
 
+### Mở trên điện thoại (cùng mạng Wi-Fi)
+`localhost` trên điện thoại là chính điện thoại, nên phải mở bằng địa chỉ IP của máy tính:
+
+```bash
+cd frontend
+npm run dev:phone
+```
+
+Vite in ra dòng `Network: http://192.168.x.x:5173/`; mở đúng địa chỉ đó trên điện thoại. Điện thoại và máy tính phải cùng Wi-Fi; lần đầu Windows hỏi tường lửa thì chọn **Allow** cho mạng Private. Micro trên điện thoại cần HTTPS nên sẽ không dùng được qua địa chỉ `http://192.168...`; các tính năng khác dùng bình thường.
+
 ### 4. Gửi email nhắc lịch thật (tuỳ chọn)
 Chưa cấu hình thì ứng dụng chạy **chế độ thử**: email và mã xác minh được in ra cửa sổ đang chạy backend. Muốn gửi thật bằng Gmail:
 
