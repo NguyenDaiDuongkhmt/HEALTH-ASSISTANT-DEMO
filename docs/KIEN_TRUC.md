@@ -70,6 +70,14 @@ sequenceDiagram
 - **Hybrid**: Reciprocal Rank Fusion `score(d) = Σ 1/(60 + rank_i(d))`, không cần chuẩn hoá điểm giữa hai hệ.
 - **Trích dẫn**: kết quả tìm kiếm trả cho Claude dưới dạng khối `search_result` bật `citations`. Claude gắn trích dẫn vào câu trả lời, giao diện hiển thị thành chip `[n]` mở được đoạn gốc. Đây là cơ chế chống ảo giác ở mức API, không phụ thuộc vào việc prompt "nhớ" ghi nguồn.
 
+### 4.1b Tra cứu web (`app/agent/web_search.py`)
+- **Vì sao**: kho nội bộ phải nạp tay và cũ dần. Công cụ `web_search` chạy phía máy chủ Claude cho phép lấy thông tin mới ngay lúc hỏi, không cần khoá API thứ hai.
+- **Chỉ trang uy tín**: `allowed_domains` giới hạn trong danh sách `WEB_SEARCH_DOMAINS`; API không trả kết quả ngoài danh sách.
+- **Thứ tự ưu tiên**: system prompt yêu cầu tra kho nội bộ trước, web chỉ bổ sung khi thiếu hoặc cần thông tin mới. Từ khoá không được chứa thông tin nhận dạng người dùng.
+- **Trích dẫn**: khối `web_search_result_location` được gộp chung vào danh sách nguồn `[n]`, kèm link bài gốc.
+- **Kiểm soát chi phí**: tối đa `WEB_SEARCH_MAX_USES` lần tra mỗi câu hỏi; kết quả tìm được tính vào token đầu vào.
+- **Chịu lỗi**: tài khoản chưa bật tra web thì tự tắt công cụ và vẫn trả lời; trang nào chặn truy cập thì bỏ riêng trang đó.
+
 ### 4.2 Agent (`app/agent/orchestrator.py`, `tools.py`)
 - **Vòng lặp tool-use tự viết** trên Messages API: Claude quyết định gọi tool nào. Các tool độc lập được thực thi song song, kết quả trả về trong một message. Vòng lặp kết thúc khi Claude không gọi tool nữa hoặc đạt 8 bước.
 - **Công cụ có cấu trúc** cho những việc LLM dễ sai:
@@ -77,6 +85,7 @@ sequenceDiagram
   | Tool | Loại | Lý do không để LLM tự làm |
   |---|---|---|
   | `search_health_knowledge` | RAG | Cần căn cứ tài liệu, có trích dẫn |
+  | `web_search` | Chạy phía máy chủ Claude | Bổ sung thông tin mới, có link nguồn |
   | `calculate_bmi` | Tính toán | Phép tính và ngưỡng phân loại châu Á phải chính xác |
   | `estimate_daily_energy` | Tính toán | Công thức Mifflin-St Jeor |
   | `assess_symptom_urgency` | Luật (triage) | Quyết định an toàn phải nhất quán, kiểm thử được |

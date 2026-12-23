@@ -435,6 +435,10 @@ main {
 .source-body small {
   color: var(--muted);
 }
+.source-link {
+  color: var(--brand);
+  font-weight: 600;
+}
 
 /* alerts */
 .alert {

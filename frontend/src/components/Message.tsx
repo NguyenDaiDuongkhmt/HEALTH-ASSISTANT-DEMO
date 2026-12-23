@@ -11,6 +11,8 @@ export const TOOL_LABELS: Record<string, string> = {
   assess_symptom_urgency: 'Đánh giá mức độ khẩn cấp',
   lookup_drug_info: 'Tra cứu thông tin thuốc',
   save_user_profile: 'Ghi nhớ hồ sơ sức khoẻ',
+  get_care_records: 'Đọc sổ khám bệnh',
+  web_search: 'Tra cứu các trang y tế',
 }
 
 export interface UITool extends Partial<ToolRecord> {
@@ -143,7 +145,13 @@ export function MessageView({ msg }: { msg: UIMessage }) {
                   {openSource === i + 1 && (
                     <div className="source-body">
                       <p>{s.text}</p>
-                      {s.source && <small>Nguồn gốc tài liệu: {s.source}</small>}
+                      {s.url ? (
+                        <a className="source-link" href={s.url} target="_blank" rel="noreferrer">
+                          Đọc bài gốc trên {s.source}
+                        </a>
+                      ) : (
+                        s.source && <small>Nguồn gốc tài liệu: {s.source}</small>
+                      )}
                     </div>
                   )}
                 </div>

@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     chunk_overlap: int = 150
     retrieval_top_k: int = 5
 
+    # --- Tra cứu web (chỉ trong các trang y tế liệt kê dưới đây) ---
+    # Anthropic tính phí riêng cho mỗi lần tra, cộng với token của nội dung tìm được.
+    web_search_enabled: bool = True
+    web_search_max_uses: int = 3  # số lần tra web tối đa cho một câu hỏi
+    web_search_domains: str = (
+        "moh.gov.vn,vncdc.gov.vn,dav.gov.vn,viendinhduong.vn,bachmai.gov.vn,benhviennhitrunguong.gov.vn,"
+        "suckhoedoisong.vn,vinmec.com,tamanhhospital.vn,medlatec.vn,"
+        "who.int,cdc.gov,nih.gov,medlineplus.gov,fda.gov,nhs.uk,mayoclinic.org"
+    )
+
     # --- Memory ---
     database_path: Path = BACKEND_DIR / "storage" / "health_assistant.db"
     compaction_threshold_tokens: int = 120_000

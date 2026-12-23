@@ -28,8 +28,9 @@ import anthropic
 
 from ..config import Settings
 from ..memory.store import MemoryStore, format_profile
+from . import web_search
 from .guardrails import check_input
-from .prompts import COMPACTION_PROMPT, PROFILE_NOTE_TEMPLATE, SUMMARY_INTRO, SYSTEM_PROMPT
+from .prompts import COMPACTION_PROMPT, PROFILE_NOTE_TEMPLATE, SUMMARY_INTRO, SYSTEM_PROMPT, WEB_SEARCH_PROMPT
 from .tools import ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -48,7 +49,11 @@ def _dump_content(content: list[Any]) -> list[dict]:
         if isinstance(b, dict):
             out.append(b)
         else:
-            out.append(b.model_dump(mode="json", exclude_none=True, by_alias=True))
+            block = b.model_dump(mode="json", exclude_none=True, by_alias=True)
+            for c in block.get("citations") or []:
+                if c.get("type") == "web_search_result_location":
+                    c.setdefault("title", None)  # API bắt buộc có trường này, kể cả khi trang không có tiêu đề
+            out.append(block)
     return out
 
 
@@ -72,6 +77,7 @@ class TurnUsage:
     cache_creation_input_tokens: int = 0
     last_context_tokens: int = 0
     api_calls: int = 0
+    web_searches: int = 0
 
     def add(self, usage: Any) -> None:
         self.api_calls += 1
@@ -80,6 +86,7 @@ class TurnUsage:
         self.output_tokens += g("output_tokens")
         self.cache_read_input_tokens += g("cache_read_input_tokens")
         self.cache_creation_input_tokens += g("cache_creation_input_tokens")
+        self.web_searches += getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
         self.last_context_tokens = g("input_tokens") + g("cache_read_input_tokens") + g("cache_creation_input_tokens")
 
 
@@ -90,6 +97,19 @@ class TurnState:
     retrieved: dict[str, dict] = field(default_factory=dict)  # source uri -> thông tin đoạn tài liệu
     tools: list[dict] = field(default_factory=list)
     alert: dict | None = None
+    web_queries: dict[str, dict] = field(default_factory=dict)  # id lệnh tra web -> tham số
+
+    def cite_web(self, citation: Any) -> int | None:
+        info = web_search.citation_source(citation)
+        if info is None:
+            return None
+        known = self.retrieved.setdefault(info["url"], info)
+        n = self.cite(info["url"])
+        # Một trang được trích nhiều đoạn: gộp các đoạn vào cùng một nguồn
+        shown = self.sources[n - 1]
+        if known is not info and info["text"] and info["text"] not in shown["text"]:
+            shown["text"] = f"{shown['text']}\n\n{info['text']}".strip()
+        return n
 
     def cite(self, source_uri: str) -> int | None:
         info = self.retrieved.get(source_uri)
@@ -108,8 +128,36 @@ class HealthAgent:
         self.tools = tools
         self.memory = memory
         self.client = client or anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key.strip() or None)
+        self._web_domains = web_search.parse_domains(settings.web_search_domains)
+        self._configure_web_search(settings.web_search_enabled and settings.web_search_max_uses > 0)
+
+    def _configure_web_search(self, enabled: bool) -> None:
+        self.web_enabled = enabled and bool(self._web_domains)
         self._tool_defs = ToolRegistry.definitions()
-        self._system = [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}]
+        prompt = SYSTEM_PROMPT
+        if self.web_enabled:
+            self._tool_defs.append(web_search.tool_definition(self._web_domains, self.settings.web_search_max_uses))
+            prompt += WEB_SEARCH_PROMPT
+        self._system = [{"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}]
+
+    def _recover_web_search(self, error: str) -> bool:
+        """Tài khoản chưa bật tra web, hoặc có trang bị chặn: chỉnh cấu hình để vẫn trả lời được."""
+        if not self.web_enabled:
+            return False
+        text = error.lower()
+        if "domain" in text:
+            allowed = [d for d in self._web_domains if d not in text]
+            if len(allowed) == len(self._web_domains):
+                return False
+            log.warning("Bỏ các trang không tra được: %s", set(self._web_domains) - set(allowed))
+            self._web_domains = allowed
+            self._configure_web_search(True)
+            return True
+        if "web search" in text and "not enabled" in text:
+            log.warning("Tài khoản Claude chưa bật tra cứu web (Console > Settings > Capabilities); tạm tắt.")
+            self._configure_web_search(False)
+            return True
+        return False
 
     # ---------------------------------------------------------------- request
     def _request_kwargs(self, messages: list[dict]) -> dict:
@@ -205,6 +253,7 @@ class HealthAgent:
 
         # ---- Upload
         answer = "".join(turn.answer_parts).strip()
+        web_search.drop_unfinished(new_messages)
         self.memory.append_events(session_id, new_messages)
         self.memory.add_turn(
             session_id, question, answer,
@@ -246,6 +295,8 @@ class HealthAgent:
                 if not stripped and "different conversation" in str(e):
                     log.warning("Khối thinking không hợp lệ, bỏ thinking và thử lại")
                     stripped = True
+                    continue
+                if self._recover_web_search(str(e)):
                     continue
                 raise
             usage.add(final.usage)
@@ -311,13 +362,28 @@ class HealthAgent:
                             turn.answer_parts.append(event.text)
                             yield {"type": "text", "delta": event.text}
                         elif et == "citation":
-                            n = turn.cite(getattr(event.citation, "source", ""))
+                            if event.citation.type == "web_search_result_location":
+                                n = turn.cite_web(event.citation)
+                            else:
+                                n = turn.cite(getattr(event.citation, "source", ""))
                             if n is not None and n not in pending_cites:
                                 pending_cites.append(n)
                         elif et == "content_block_start":
                             block = event.content_block
                             if block.type == "tool_use":
                                 yield {"type": "tool_start", "id": block.id, "name": block.name}
+                            elif block.type == "server_tool_use" and block.name == web_search.TOOL_NAME:
+                                yield {"type": "tool_start", "id": block.id, "name": block.name}
+                                yield {"type": "status", "message": "Đang tra cứu các trang y tế…"}
+                            elif block.type == "web_search_tool_result":
+                                summary, is_error = web_search.result_summary(block.content)
+                                record = {"name": web_search.TOOL_NAME, "summary": summary, "is_error": is_error,
+                                          "input": turn.web_queries.get(block.tool_use_id, {})}
+                                turn.tools.append(record)
+                                yield {"type": "tool_end", "id": block.tool_use_id, **record, "retrieved": []}
+                        elif et == "content_block_stop" and event.content_block.type == "server_tool_use":
+                            # Tham số chỉ đầy đủ khi khối kết thúc; kết quả có thể về ở lần gọi API sau
+                            turn.web_queries[event.content_block.id] = event.content_block.input
                         elif et == "content_block_stop" and pending_cites:
                             marker = "".join(f"[{n}]" for n in pending_cites)
                             pending_cites = []

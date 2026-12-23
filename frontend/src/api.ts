@@ -8,6 +8,7 @@ export interface Source {
   text: string
   source: string
   score: number
+  url?: string // chỉ có với nguồn lấy từ web
 }
 
 export interface ToolRecord {
