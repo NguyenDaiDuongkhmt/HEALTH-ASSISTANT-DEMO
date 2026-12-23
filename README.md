@@ -67,6 +67,10 @@ data/eval/                    bộ câu hỏi đánh giá
 docs/                         tài liệu kiến trúc, kết quả đánh giá
 ```
 
+## Mở web nhanh trên Windows
+
+Sau khi đã cài đặt xong một lần, bấm đúp `chay-web.bat`: script tự build giao diện nếu có thay đổi, bật backend, mở trình duyệt, tạo link Cloudflare và chỉ báo link sau khi đã kiểm tra link mở được. Backend và link chạy ngầm; bấm đúp `tat-web.bat` để tắt.
+
 ## Cài đặt và chạy
 
 Yêu cầu: Python ≥ 3.11, Node.js ≥ 20 và tài khoản Claude API.
