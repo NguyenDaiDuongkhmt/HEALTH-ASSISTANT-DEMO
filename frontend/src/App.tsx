@@ -223,20 +223,20 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
         </button>
         <nav>
           <button className={tab === 'chat' ? 'active' : ''} onClick={() => { setTab('chat'); setMenuOpen(false) }}>
-            💬 Trò chuyện
+            Trò chuyện
           </button>
           <button className={tab === 'care' ? 'active' : ''} onClick={() => { setTab('care'); setMenuOpen(false) }}>
-            📋 Sổ khám bệnh
+            Sổ khám bệnh
           </button>
           <button className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setMenuOpen(false) }}>
-            🩺 Thông tin hồ sơ
+            Thông tin hồ sơ
           </button>
           <button className={tab === 'settings' ? 'active' : ''} onClick={() => { setTab('settings'); setMenuOpen(false) }}>
-            🔔 Nhắc lịch & email
+            Nhắc lịch & email
           </button>
           {isAdmin && (
             <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
-              📚 Kho tri thức <span className="admin-badge">Quản trị</span>
+              Kho tri thức <span className="admin-badge">Quản trị</span>
             </button>
           )}
         </nav>

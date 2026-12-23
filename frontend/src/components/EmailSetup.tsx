@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type NotifySettings } from '../api'
+import WhaleMark from './WhaleMark'
 
 interface Props {
   /** onboarding: màn hình hỏi email ngay sau khi đăng nhập; settings: trang cài đặt */
@@ -67,7 +68,7 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
 
   const devNote = !s.mail_configured && (
     <p className="dev-note">
-      ⚙️ Máy chủ chưa cấu hình gửi email (SMTP) nên đang chạy chế độ thử: email không được gửi đi mà được in ra cửa sổ
+      Máy chủ chưa cấu hình gửi email (SMTP) nên đang chạy chế độ thử: email không được gửi đi mà được in ra cửa sổ
       đang chạy backend. Mã xác minh nằm ở đó.
     </p>
   )
@@ -146,7 +147,7 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
       <div className="auth-page">
         <div className="auth-card email-card">
           <div className="auth-brand">
-            <span className="logo">✉</span>
+            <span className="logo"><WhaleMark /></span>
             <b>Nhận nhắc lịch qua email</b>
           </div>
           <p className="muted">
@@ -196,8 +197,8 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
       <section className="card settings-card">
         <h3>Loại nhắc nhở</h3>
         {[
-          ['notify_meds', '💊 Nhắc uống thuốc', 'Gửi đúng giờ uống trong đơn thuốc của mọi hồ sơ.'],
-          ['notify_followups', '📅 Nhắc tái khám', 'Gửi ngày hôm trước và sáng ngày tái khám.'],
+          ['notify_meds', 'Nhắc uống thuốc', 'Gửi đúng giờ uống trong đơn thuốc của mọi hồ sơ.'],
+          ['notify_followups', 'Nhắc tái khám', 'Gửi ngày hôm trước và sáng ngày tái khám.'],
         ].map(([key, label, hint]) => (
           <label className="switch-row" key={key}>
             <input

@@ -229,7 +229,7 @@ class ReminderService:
                 desc = m["name"] or "Thuốc theo đơn"
                 extra = ", ".join(x for x in (m["dose"], m["meal"], m["note"]) if x)
                 lines.append(f"   - {desc}" + (f" ({extra})" if extra else ""))
-        return f"⏰ Nhắc uống thuốc {hhmm} - {names}", "\n".join(lines) + self._footer()
+        return f"Nhắc uống thuốc {hhmm} - {names}", "\n".join(lines) + self._footer()
 
     def _followup_mail(self, v: dict, kind: str) -> tuple[str, str]:
         fu = date.fromisoformat(v["followup_date"])
@@ -241,5 +241,5 @@ class ReminderService:
         if v["reason"]:
             lines.append(f"Lần khám trước ({date.fromisoformat(v['visit_date']).strftime('%d/%m/%Y')}): {v['reason']}")
         lines.append("\nNhớ mang theo sổ khám bệnh, đơn thuốc cũ và các kết quả xét nghiệm (nếu có).")
-        subject = f"📅 {head} tái khám - {v['patient_name']} ({fu.strftime('%d/%m')})"
+        subject = f"{head} tái khám - {v['patient_name']} ({fu.strftime('%d/%m')})"
         return subject, "\n".join(lines) + self._footer()

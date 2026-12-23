@@ -38,7 +38,6 @@ function withCitationLinks(answer: string, n: number) {
 export function AlertBanner({ alert }: { alert: Alert }) {
   return (
     <div className={`alert alert-${alert.level}`} role="alert">
-      <div className="alert-icon">{alert.level === 'emergency' ? '🚑' : '💬'}</div>
       <div>
         <strong>{alert.title}</strong>
         <p>{alert.message}</p>
@@ -129,7 +128,7 @@ export function MessageView({ msg }: { msg: UIMessage }) {
             )
           )}
 
-          {msg.error && <div className="error">⚠️ {msg.error}</div>}
+          {msg.error && <div className="error">{msg.error}</div>}
 
           {msg.sources.length > 0 && (
             <div className="sources">

@@ -113,14 +113,14 @@ export default function CareView({ patient, hasEmail, onOpenSettings }: Props) {
 
       {hasEmail === false && (
         <div className="email-nudge">
-          <span>✉️ Bạn chưa thêm email nên chưa nhận được nhắc lịch.</span>
+          <span>Bạn chưa thêm email nên chưa nhận được nhắc lịch.</span>
           <button className="primary" onClick={onOpenSettings}>Thêm email</button>
         </div>
       )}
 
       <div className="care-grid">
         <section className="card care-card">
-          <h3>📅 Tái khám sắp tới</h3>
+          <h3>Tái khám sắp tới</h3>
           {nextFollowup ? (
             <>
               <p className="big-date">
@@ -141,7 +141,7 @@ export default function CareView({ patient, hasEmail, onOpenSettings }: Props) {
         </section>
 
         <section className="card care-card">
-          <h3>💊 Thuốc hôm nay</h3>
+          <h3>Thuốc hôm nay</h3>
           {timeline.length ? (
             <ul className="med-timeline">
               {timeline.map(([t, ms]) => (
@@ -165,7 +165,7 @@ export default function CareView({ patient, hasEmail, onOpenSettings }: Props) {
       </div>
 
       <section className="card quick-add">
-        <h3>➕ Thêm lần khám</h3>
+        <h3>Thêm lần khám</h3>
         <p className="muted">
           {voiceSupported() ? 'Bấm micro và kể lại, hoặc gõ vào ô dưới. ' : 'Gõ vài câu kể lại lần khám. '}
           Ví dụ: “Ngày 21/12 khám ở bệnh viện Nhi Đồng, bác sĩ kê amoxicillin ngày 2 lần sáng tối sau ăn trong 7 ngày,

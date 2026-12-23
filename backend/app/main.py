@@ -447,7 +447,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         if not email:
             raise HTTPException(409, "Bạn chưa xác minh email")
         try:
-            await s.mailer.send(email, "✅ Email thử từ OCEAN",
+            await s.mailer.send(email, "Email thử từ OCEAN",
                                 "Bạn sẽ nhận nhắc uống thuốc và nhắc tái khám tại địa chỉ này.")
         except MailError as e:
             raise HTTPException(502, f"Không gửi được email. {e}") from None
