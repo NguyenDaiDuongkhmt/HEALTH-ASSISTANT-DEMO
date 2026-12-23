@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from: str = ""  # mặc định = SMTP_USERNAME
-    smtp_from_name: str = "Trợ lý Sức khoẻ"
+    smtp_from_name: str = "OCEAN"
     reminders_enabled: bool = True
     timezone: str = "Asia/Ho_Chi_Minh"  # giờ uống thuốc / tái khám tính theo múi giờ này
     app_url: str = "http://localhost:5173"  # đường dẫn trong email nhắc

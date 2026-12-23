@@ -2,6 +2,7 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Alert, Source, ToolRecord } from '../api'
+import WhaleMark from './WhaleMark'
 
 export const TOOL_LABELS: Record<string, string> = {
   search_health_knowledge: 'Tra cứu tài liệu y khoa',
@@ -60,7 +61,7 @@ export function MessageView({ msg }: { msg: UIMessage }) {
       <div className="bubble user">{msg.question}</div>
       <div className="assistant">
         <div className="avatar" aria-hidden>
-          ✚
+          <WhaleMark />
         </div>
         <div className="assistant-body">
           {msg.alert && <AlertBanner alert={msg.alert} />}

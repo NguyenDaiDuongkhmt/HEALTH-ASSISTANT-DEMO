@@ -212,7 +212,7 @@ class ReminderService:
     def _footer(self) -> str:
         return (
             f"\n\nXem sổ khám bệnh: {self.s.app_url}\n"
-            "Bạn nhận email này vì đã bật nhắc lịch trong Trợ lý Sức khoẻ. "
+            "Bạn nhận email này vì đã bật nhắc lịch trong OCEAN. "
             "Có thể tắt trong mục \"Nhắc lịch & email\" của ứng dụng.\n"
             "Lưu ý: luôn dùng thuốc theo đúng chỉ định của bác sĩ."
         )

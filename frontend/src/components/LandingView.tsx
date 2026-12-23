@@ -1,185 +1,53 @@
 import './landing.css'
+import WhaleMark from './WhaleMark'
 
-// Trang giới thiệu, hiện khi người dùng chưa đăng nhập.
-// Hai nút ở góc phải là liên kết #dang-nhap / #dang-ky, App.tsx đọc hash để mở màn hình tương ứng.
-
-function Mic({ size = 20 }: { size?: number }) {
-  return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  )
-}
-
+// Trang ngoài, hiện khi người dùng chưa đăng nhập: gói gọn trong một màn hình.
+// Đăng nhập / Đăng ký là liên kết #dang-nhap / #dang-ky, App.tsx đọc hash để mở màn hình tương ứng.
 export default function LandingView() {
   return (
     <div className="landing">
+      <svg className="ld-sea" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#0f5c9e" d="M0 250C240 190 420 300 720 250C1020 200 1200 300 1440 240V900H0Z" />
+        <path fill="#0b4a85" d="M0 640C260 580 480 700 760 640C1040 580 1220 690 1440 620V900H0Z" />
+      </svg>
+
       <header className="ld-header">
-        <div className="ld-wrap ld-bar">
-          <a className="ld-brand" href="#dau-trang">
-            <span className="logo" aria-hidden="true">✚</span>
-            <b>Trợ lý Sức khoẻ</b>
-          </a>
-          <nav className="ld-nav" aria-label="Các phần của trang">
-            <a href="#tinh-nang">Tính năng</a>
-            <a href="#cach-dung">Cách dùng</a>
-            <a href="#an-toan">An toàn</a>
-          </nav>
-          <div className="ld-account">
-            <a className="ld-btn quiet" href="#dang-nhap">Đăng nhập</a>
-            <a className="ld-btn solid" href="#dang-ky">Đăng ký</a>
-          </div>
+        <span className="ld-brand">
+          <WhaleMark />
+          OCEAN
+        </span>
+        <div className="ld-account">
+          <a className="ld-btn quiet" href="#dang-nhap">Đăng nhập</a>
+          <a className="ld-btn solid" href="#dang-ky">Đăng ký</a>
         </div>
       </header>
 
-      <main id="dau-trang">
-        <section className="ld-hero">
-          <div className="ld-wrap ld-hero-grid">
-            <div className="ld-hero-text">
-              <h1>Đi khám về, kể một câu là ghi xong sổ</h1>
-              <p>
-                Trợ lý Sức khoẻ ghi lại lần khám của cả nhà, nhắc giờ uống thuốc và ngày tái khám qua email, trả lời câu
-                hỏi sức khoẻ kèm nguồn tài liệu.
-              </p>
-              <div className="ld-actions">
-                <a className="ld-btn light big" href="#dang-ky">Tạo tài khoản</a>
-                <a className="ld-btn outline big" href="#cach-dung">Xem cách dùng</a>
-              </div>
-            </div>
+      <main className="ld-main">
+        <div className="ld-text">
+          <h1>Chăm sức khoẻ cho cả nhà</h1>
+          <p>Hỏi đáp về sức khoẻ, ghi sổ khám bệnh, nhắc giờ uống thuốc và ngày tái khám.</p>
+          <a className="ld-btn solid big" href="#dang-ky">Bắt đầu</a>
+        </div>
 
-            {/* Màu trong câu nói khớp với màu của dòng tương ứng trong sổ */}
-            <figure className="ld-demo" aria-label="Ví dụ: một câu nói được chuyển thành lần khám trong sổ">
-              <div className="ld-speech">
-                <span className="ld-mic"><Mic /></span>
-                <p>
-                  “<mark className="c-visit">Ngày 21/12 khám viêm họng</mark>, uống{' '}
-                  <mark className="c-med">amoxicillin sáng tối sau ăn trong 7 ngày</mark>, hẹn{' '}
-                  <mark className="c-follow">tái khám ngày 30/12</mark>.”
-                </p>
-              </div>
-              <div className="ld-record">
-                <div className="ld-record-title">Sổ khám bệnh của Mẹ</div>
-                <dl>
-                  <div className="c-visit">
-                    <dt>Ngày khám</dt>
-                    <dd>21/12, viêm họng</dd>
-                  </div>
-                  <div className="c-med">
-                    <dt>Uống thuốc</dt>
-                    <dd>Amoxicillin, 07:00 và 20:00, sau ăn, đến 27/12</dd>
-                  </div>
-                  <div className="c-follow">
-                    <dt>Tái khám</dt>
-                    <dd>30/12, có email nhắc trước một ngày</dd>
-                  </div>
-                </dl>
-              </div>
-            </figure>
-          </div>
-        </section>
-
-        <section className="ld-section" id="tinh-nang">
-          <div className="ld-wrap">
-            <div className="ld-row">
-              <div className="ld-copy">
-                <h2>Hỏi về sức khoẻ, thấy rõ câu trả lời lấy từ đâu</h2>
-                <p>
-                  Trợ lý tra trong kho tài liệu y khoa rồi mới trả lời, và ghi nguồn ngay bên dưới. Câu trả lời có tính đến
-                  tuổi, bệnh nền và dị ứng trong hồ sơ của người bạn đang hỏi giúp.
-                </p>
-              </div>
-              <div className="ld-chat">
-                <p className="ld-q">Con tôi 2 tuổi sốt 39 độ, tôi nên làm gì?</p>
-                <div className="ld-a">
-                  <p>
-                    Cho bé mặc thoáng, uống nhiều nước và lau người bằng khăn ấm. Đưa bé đi cấp cứu ngay nếu bé co giật, li bì
-                    khó đánh thức hoặc khó thở.
-                  </p>
-                  <span className="ld-source">Nguồn: Sốt ở trẻ em</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="ld-row flip">
-              <div className="ld-copy">
-                <h2>Nhắc uống thuốc và tái khám qua email</h2>
-                <p>
-                  Đến giờ uống thuốc, bạn nhận một email ghi rõ thuốc gì, của ai. Lịch tái khám được nhắc từ hôm trước và
-                  nhắc lại trong sáng hôm đó.
-                </p>
-              </div>
-              <ol className="ld-reminders">
-                <li><time>29/12, 08:00</time><span>Ngày mai Mẹ tái khám</span></li>
-                <li><time>30/12, 06:30</time><span>Hôm nay Mẹ tái khám</span></li>
-              </ol>
-            </div>
-
-            <div className="ld-row">
-              <div className="ld-copy">
-                <h2>Mỗi người trong nhà một hồ sơ</h2>
-                <p>
-                  Bố mẹ, con cái, ông bà đều có sổ khám, đơn thuốc và lịch sử trò chuyện riêng, nằm chung trong một tài khoản
-                  của bạn.
-                </p>
-              </div>
-              <ul className="ld-people">
-                <li><span aria-hidden="true">T</span>Tôi<small>Bản thân</small></li>
-                <li><span aria-hidden="true">M</span>Mẹ<small>Bố/Mẹ</small></li>
-                <li><span aria-hidden="true">A</span>Bé An<small>Con</small></li>
-                <li><span aria-hidden="true">N</span>Ông nội<small>Ông/Bà</small></li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        <section className="ld-section ld-steps" id="cach-dung">
-          <div className="ld-wrap">
-            <h2>Bắt đầu trong ba bước</h2>
-            <ol>
-              <li>
-                <h3>Tạo tài khoản</h3>
-                <p>Chọn tên đăng nhập và mật khẩu, thêm email nếu bạn muốn nhận nhắc lịch.</p>
-              </li>
-              <li>
-                <h3>Lập hồ sơ</h3>
-                <p>Trả lời vài câu hỏi ngắn về tuổi, chiều cao, cân nặng, bệnh nền và dị ứng.</p>
-              </li>
-              <li>
-                <h3>Hỏi hoặc kể lần khám</h3>
-                <p>Gõ chữ, hoặc bấm micro để nói. Nhập bằng giọng nói cần trình duyệt Chrome hoặc Edge.</p>
-              </li>
-            </ol>
-          </div>
-        </section>
-
-        <section className="ld-section" id="an-toan">
-          <div className="ld-wrap ld-safety">
-            <div>
-              <h2>Hỗ trợ bạn, không thay bác sĩ</h2>
-              <p>
-                Thông tin ở đây để tham khảo, không dùng để chẩn đoán hay tự kê đơn. Khi bạn mô tả dấu hiệu nguy hiểm, trợ
-                lý sẽ khuyên bạn đi cấp cứu.
-              </p>
-              <p>Mật khẩu được mã hoá một chiều trước khi lưu, nên không ai đọc lại được.</p>
-            </div>
-            <a className="ld-115" href="tel:115">
-              <span>Trường hợp khẩn cấp, gọi</span>
-              <b>115</b>
-            </a>
-          </div>
-        </section>
+        <svg className="ld-whale" viewBox="20 0 820 460" aria-hidden="true">
+          <g className="ld-spout" fill="none" stroke="#cfe6f5" strokeWidth="12" strokeLinecap="round">
+            <path d="M246 78C246 44 226 24 196 26" />
+            <path d="M246 78C246 44 266 24 296 26" />
+          </g>
+          <path fill="#08294f" d="M40 262C36 160 160 96 318 98C470 100 566 158 628 204C662 228 690 214 698 176C672 168 636 146 618 104C664 98 704 112 726 146C740 108 776 84 822 84C818 132 790 168 752 184C748 268 668 338 540 368C390 402 200 394 108 350C62 328 42 300 40 262Z" />
+          <path fill="#d9ecf8" d="M40 268C120 304 236 310 340 294C430 280 508 306 566 361C410 402 200 394 108 350C64 329 44 302 40 268Z" />
+          <g fill="none" stroke="#97c1dd" strokeWidth="5" strokeLinecap="round">
+            <path d="M84 312C160 336 250 340 330 330" />
+            <path d="M118 338C190 358 280 362 372 350" />
+            <path d="M180 364C250 376 330 377 410 368" />
+          </g>
+          <path fill="#051c38" d="M300 304C312 372 366 428 436 440C446 384 424 326 380 296C356 284 316 286 300 304Z" />
+          <circle cx="186" cy="246" r="11" fill="#fff" />
+          <circle cx="183" cy="247" r="6" fill="#051c38" />
+        </svg>
       </main>
 
-      <footer className="ld-footer">
-        <div className="ld-wrap">
-          <b>Trợ lý Sức khoẻ</b>
-          <span>
-            <a href="#dang-nhap">Đăng nhập</a>
-            <a href="#dang-ky">Đăng ký</a>
-          </span>
-        </div>
-      </footer>
+      <p className="ld-note">Thông tin để tham khảo, không thay bác sĩ. Khẩn cấp gọi <a href="tel:115">115</a>.</p>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-# Trợ lý Sức khoẻ: AI hỏi đáp sức khoẻ tiếng Việt
+# OCEAN: trợ lý AI hỏi đáp sức khoẻ tiếng Việt
 
 Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Việt. Câu trả lời dựa trên kho tài liệu y khoa và có trích dẫn nguồn. Hệ thống biết nhận ra dấu hiệu cấp cứu và ghi nhớ hồ sơ sức khoẻ của người dùng để cá nhân hoá lời khuyên.
 
@@ -10,7 +10,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 
 | Tính năng | Mô tả |
 |---|---|
-| Trang giới thiệu | Người chưa đăng nhập thấy trang giới thiệu ứng dụng, nút Đăng nhập / Đăng ký ở góc trên bên phải (`#dang-nhap`, `#dang-ky`). |
+| Trang chủ | Người chưa đăng nhập thấy trang chủ OCEAN gói gọn trong một màn hình, nút Đăng nhập / Đăng ký ở góc trên bên phải (`#dang-nhap`, `#dang-ky`). |
 | Đăng ký, đăng nhập | Mỗi người có tài khoản riêng; lịch sử trò chuyện và hồ sơ sức khoẻ tách biệt. Tên đăng nhập trùng bị từ chối. Mật khẩu chỉ lưu dạng băm scrypt có salt; sai 5 lần liên tiếp thì tạm khoá 5 phút. |
 | Hỏi đáp có trích dẫn (RAG) | Tìm kiếm hybrid (vector + BM25) trên kho tri thức. Claude trích dẫn đoạn tài liệu đã dùng, giao diện hiện chip `[1]` để mở xem nguồn. |
 | Agent dùng công cụ | Claude tự quyết định gọi 7 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ, đọc sổ khám bệnh. |
@@ -61,7 +61,7 @@ backend/
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
   tests/                      33 test (dùng Claude giả lập, không tốn phí API)
-frontend/src/                 React: LandingView (trang giới thiệu), ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
+frontend/src/                 React: LandingView (trang chủ), ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá
 docs/                         tài liệu kiến trúc, kết quả đánh giá

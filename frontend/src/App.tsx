@@ -8,6 +8,7 @@ import KnowledgeView from './components/KnowledgeView'
 import LandingView from './components/LandingView'
 import ProfileView from './components/ProfileView'
 import ProfileWizard from './components/ProfileWizard'
+import WhaleMark from './components/WhaleMark'
 
 type Tab = 'chat' | 'care' | 'profile' | 'settings' | 'knowledge'
 
@@ -160,7 +161,7 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
     return (
       <div className="auth-page">
         <div className="empty-profiles">
-          <span className="logo big">✚</span>
+          <span className="logo big"><WhaleMark /></span>
           <h2>Bạn chưa có hồ sơ nào</h2>
           <p>Tạo một hồ sơ cho bản thân hoặc người thân để bắt đầu hỏi đáp về sức khoẻ.</p>
           <button className="primary big" onClick={() => setCreating(true)}>
@@ -178,8 +179,8 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
     <div className={`app ${menuOpen ? 'menu-open' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <span className="logo">✚</span>
-          <b>Trợ lý Sức khoẻ</b>
+          <span className="logo"><WhaleMark /></span>
+          <b>OCEAN</b>
         </div>
 
         <div className="patient-picker">

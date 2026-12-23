@@ -1,4 +1,4 @@
-"""API của Trợ lý Sức khoẻ (FastAPI).
+"""API của OCEAN (FastAPI).
 
 Chạy:  uvicorn app.main:app --reload --port 8000
 Tài liệu API tự động: http://localhost:8000/docs
@@ -194,7 +194,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         await app.state.svc.reminders.stop()
         app.state.svc.knowledge.close()
 
-    app = FastAPI(title="Trợ lý Sức khoẻ API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="OCEAN API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
@@ -422,7 +422,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         try:
             await s.mailer.send(
                 email, f"Mã xác minh: {code}",
-                f"Xin chào {user.username},\n\nMã xác minh email của bạn trong Trợ lý Sức khoẻ là: {code}\n"
+                f"Xin chào {user.username},\n\nMã xác minh email của bạn trong OCEAN là: {code}\n"
                 "Mã có hiệu lực trong 10 phút.\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.",
             )
         except MailError as e:
@@ -447,7 +447,7 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         if not email:
             raise HTTPException(409, "Bạn chưa xác minh email")
         try:
-            await s.mailer.send(email, "✅ Email thử từ Trợ lý Sức khoẻ",
+            await s.mailer.send(email, "✅ Email thử từ OCEAN",
                                 "Bạn sẽ nhận nhắc uống thuốc và nhắc tái khám tại địa chỉ này.")
         except MailError as e:
             raise HTTPException(502, f"Không gửi được email. {e}") from None

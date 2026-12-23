@@ -1,12 +1,12 @@
 :root {
-  --bg: #f6f8f7;
+  --bg: #f4f8fc;
   --panel: #ffffff;
-  --ink: #1c2b2a;
-  --muted: #5b6b69;
-  --line: #e2e8e6;
-  --brand: #0f766e;
-  --brand-ink: #0b5a54;
-  --brand-soft: #e6f4f1;
+  --ink: #15263a;
+  --muted: #54667a;
+  --line: #dde6ef;
+  --brand: #1668b0;
+  --brand-ink: #0d4679;
+  --brand-soft: #e4f0fa;
   --danger: #b42318;
   --danger-soft: #fef0ee;
   --warn-soft: #fff7e6;
@@ -77,6 +77,10 @@ code {
   color: #fff;
   border-radius: 10px;
   font-weight: 700;
+}
+.whale-mark {
+  display: block;
+  width: 82%;
 }
 .logo {
   width: 38px;
@@ -833,7 +837,7 @@ td.src {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 12px 40px rgba(15, 118, 110, 0.1);
+  box-shadow: 0 12px 40px rgba(22, 104, 176, 0.1);
 }
 .auth-brand {
   display: flex;

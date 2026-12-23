@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, streamChat, RELATION_LABELS, type ChatEvent, type Patient } from '../api'
 import { MessageView, type UIMessage } from './Message'
 import VoiceButton from './VoiceButton'
+import WhaleMark from './WhaleMark'
 
 const SUGGESTIONS = [
   'Dấu hiệu nào cho thấy sốt xuất huyết chuyển nặng?',
@@ -115,8 +116,8 @@ export default function ChatView({ patient, sessionId, onSessionChange, onTurnFi
       <div className="chat-scroll">
         {messages.length === 0 ? (
           <div className="welcome">
-            <div className="welcome-icon">✚</div>
-            <h1>Xin chào! Tôi là Trợ lý Sức khoẻ</h1>
+            <div className="welcome-icon"><WhaleMark /></div>
+            <h1>Xin chào! Tôi là OCEAN, trợ lý sức khoẻ của bạn</h1>
             <p className="welcome-patient">
               Đang trò chuyện cho hồ sơ <b>{patient.name}</b>
               {patient.relation !== 'self' && <> ({RELATION_LABELS[patient.relation].toLowerCase()} của bạn)</>}

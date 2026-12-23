@@ -1,4 +1,4 @@
-# Thiết kế hệ thống Trợ lý Sức khoẻ
+# Thiết kế hệ thống OCEAN (trợ lý sức khoẻ)
 
 Tài liệu này mô tả kiến trúc, các quyết định thiết kế và cách hệ thống áp dụng từng nội dung của môn học. Có thể dùng làm khung cho chương "Phương pháp" và "Thực nghiệm" của báo cáo đồ án.
 

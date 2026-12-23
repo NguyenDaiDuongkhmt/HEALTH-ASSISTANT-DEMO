@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, auth } from '../api'
+import WhaleMark from './WhaleMark'
 
 type Mode = 'login' | 'register'
 
@@ -92,8 +93,8 @@ export default function AuthView({ initialMode, onLoggedIn }: Props) {
     <div className="auth-page">
       <form className="auth-card" onSubmit={submit} noValidate>
         <div className="auth-brand">
-          <span className="logo">✚</span>
-          <b>Trợ lý Sức khoẻ</b>
+          <span className="logo"><WhaleMark /></span>
+          <b>OCEAN</b>
         </div>
 
         <div className="auth-tabs" role="tablist">
@@ -177,7 +178,7 @@ export default function AuthView({ initialMode, onLoggedIn }: Props) {
             </>
           )}
         </p>
-        <a className="auth-back" href="#">← Về trang giới thiệu</a>
+        <a className="auth-back" href="#">← Về trang chủ</a>
       </form>
     </div>
   )
