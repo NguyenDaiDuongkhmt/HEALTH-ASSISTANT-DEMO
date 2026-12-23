@@ -5,8 +5,13 @@ type Mode = 'login' | 'register'
 
 const USERNAME_RE = /^[A-Za-z0-9_.]{3,32}$/
 
-export default function AuthView({ onLoggedIn }: { onLoggedIn: (username: string) => void }) {
-  const [mode, setMode] = useState<Mode>('login')
+interface Props {
+  initialMode: Mode
+  onLoggedIn: (username: string) => void
+}
+
+export default function AuthView({ initialMode, onLoggedIn }: Props) {
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -172,6 +177,7 @@ export default function AuthView({ onLoggedIn }: { onLoggedIn: (username: string
             </>
           )}
         </p>
+        <a className="auth-back" href="#">← Về trang giới thiệu</a>
       </form>
     </div>
   )

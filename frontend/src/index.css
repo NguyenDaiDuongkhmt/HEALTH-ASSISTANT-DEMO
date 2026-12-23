@@ -842,6 +842,11 @@ td.src {
   gap: 10px;
   font-size: 1.2rem;
 }
+.auth-back {
+  text-align: center;
+  color: var(--muted);
+  padding: 4px;
+}
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

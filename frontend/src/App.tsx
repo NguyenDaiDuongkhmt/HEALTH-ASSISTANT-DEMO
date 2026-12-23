@@ -5,6 +5,7 @@ import CareView from './components/CareView'
 import ChatView from './components/ChatView'
 import EmailSetup from './components/EmailSetup'
 import KnowledgeView from './components/KnowledgeView'
+import LandingView from './components/LandingView'
 import ProfileView from './components/ProfileView'
 import ProfileWizard from './components/ProfileWizard'
 
@@ -14,13 +15,35 @@ export default function App() {
   // undefined = đang kiểm tra token, null = chưa đăng nhập
   const [user, setUser] = useState<string | null | undefined>(auth.token() ? undefined : null)
 
+  // Chưa đăng nhập: trang giới thiệu, hoặc #dang-nhap / #dang-ky. Dùng hash để nút Quay lại của trình duyệt hoạt động
+  const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
-    auth.onUnauthorized(() => setUser(null))
+    const update = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+
+  const loggedIn = (username: string) => {
+    window.history.replaceState(null, '', window.location.pathname)
+    setHash('')
+    setUser(username)
+  }
+
+  useEffect(() => {
+    // Phiên đăng nhập hết hạn: đưa thẳng tới màn hình đăng nhập
+    auth.onUnauthorized(() => {
+      window.location.hash = '#dang-nhap'
+      setUser(null)
+    })
     if (auth.token()) api.me().then((u) => setUser(u.username)).catch(() => setUser(null))
   }, [])
 
   if (user === undefined) return <div className="auth-page"><span className="spinner" /></div>
-  if (user === null) return <AuthView onLoggedIn={setUser} />
+  if (user === null) {
+    if (hash === '#dang-nhap') return <AuthView key="login" initialMode="login" onLoggedIn={loggedIn} />
+    if (hash === '#dang-ky') return <AuthView key="register" initialMode="register" onLoggedIn={loggedIn} />
+    return <LandingView />
+  }
   // key: đổi tài khoản thì dựng lại toàn bộ giao diện, không lẫn dữ liệu người trước
   return <MainApp key={user} username={user} onLogout={() => setUser(null)} />
 }
