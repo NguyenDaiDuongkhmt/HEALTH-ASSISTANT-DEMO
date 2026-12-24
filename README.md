@@ -21,7 +21,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Bộ nhớ dài hạn | Thông tin sức khoẻ của từng hồ sơ dùng chung cho mọi phiên của hồ sơ đó; tuổi tự tính từ ngày sinh. Claude được cho biết đang tư vấn cho ai (chính người dùng hay người thân). Người dùng xem, sửa, xoá được. |
 | Sổ khám bệnh | Mỗi hồ sơ lưu các lần khám: ngày khám, nơi khám, chẩn đoán, lời dặn, đơn thuốc (giờ uống, trước/sau ăn, số ngày) và ngày tái khám. Trang tổng quan cho thấy thuốc cần uống hôm nay và lần tái khám sắp tới. |
 | Nhập bằng giọng nói | Bấm micro rồi kể lại lần khám, ví dụ "ngày 21/12 khám bệnh, mỗi ngày uống 5 viên, hẹn tái khám 30/12". Claude trích thông tin bằng structured outputs (JSON schema) thành bản nháp; người dùng kiểm tra, bổ sung rồi mới lưu. Ô chat cũng có micro. Dùng Web Speech API của Chrome/Edge. |
-| Nhắc lịch qua email | Sau khi đăng ký/đăng nhập, ứng dụng hỏi email (xác minh bằng mã 6 số). Backend có bộ nhắc chạy nền, gửi email đúng giờ uống thuốc (gom mọi hồ sơ cùng giờ vào một email) và nhắc tái khám lúc 8:00 hôm trước và 6:30 sáng hôm đó. Gửi qua SMTP (Gmail); chưa cấu hình thì in email ra log. |
+| Nhắc lịch qua email | Sau khi đăng ký/đăng nhập, ứng dụng hỏi email và gửi mã OTP 6 số để xác minh. Backend có bộ nhắc chạy nền, gửi email đúng giờ uống thuốc (gom mọi hồ sơ cùng giờ vào một email) và nhắc tái khám lúc 8:00 hôm trước và 6:30 sáng hôm đó. Gửi qua SMTP (Gmail); chưa cấu hình thì in email ra log. |
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
 | Quản lý kho tri thức (chỉ quản trị viên) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |
@@ -116,17 +116,13 @@ npm run dev:phone
 
 Vite in ra dòng `Network: http://192.168.x.x:5173/`; mở đúng địa chỉ đó trên điện thoại. Điện thoại và máy tính phải cùng Wi-Fi; lần đầu Windows hỏi tường lửa thì chọn **Allow** cho mạng Private. Micro trên điện thoại cần HTTPS nên sẽ không dùng được qua địa chỉ `http://192.168...`; các tính năng khác dùng bình thường.
 
-### 4. Gửi email nhắc lịch thật (tuỳ chọn)
-Chưa cấu hình thì ứng dụng chạy **chế độ thử**: email và mã xác minh được in ra cửa sổ đang chạy backend. Muốn gửi thật bằng Gmail:
+### 4. Gửi mã OTP và nhắc lịch qua Gmail thật
+Chưa kết nối Gmail thì email không được gửi đi (nội dung, kể cả mã OTP, chỉ in ra log của backend). Để gửi thật:
 
 1. Chọn một tài khoản Gmail dùng để gửi, bật **Xác minh 2 bước**.
-2. Vào https://myaccount.google.com/apppasswords, tạo **Mật khẩu ứng dụng** (16 ký tự).
-3. Thêm vào `backend/.env` rồi khởi động lại backend:
-
-```
-SMTP_USERNAME=tai-khoan-gui@gmail.com
-SMTP_PASSWORD=mat-khau-ung-dung-16-ky-tu
-```
+2. Vào https://myaccount.google.com/apppasswords, tạo **Mật khẩu ứng dụng** (16 chữ cái).
+3. Bấm đúp `cai-gmail.bat`, nhập địa chỉ Gmail và mật khẩu ứng dụng. Công cụ gửi thử một email; gửi được mới lưu vào `backend/.env`. Không dùng Windows thì chạy `python -m scripts.setup_gmail` trong thư mục `backend`.
+4. Bật lại web (`chay-web.bat`).
 
 Nhắc lịch được gửi từ backend, nên backend phải đang chạy vào giờ nhắc. Lần nhắc rơi vào lúc backend tắt sẽ bị bỏ qua.
 
@@ -200,10 +196,10 @@ Khai báo trong `claude_desktop_config.json`:
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | trống | Tài khoản quản trị viên, tạo sẵn khi backend khởi động (mật khẩu ≥ 8 ký tự). Chỉ tài khoản này thấy mục Kho tri thức và tải lên/xoá tài liệu. Người đăng ký qua web không thể thành quản trị viên |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | trống | Tài khoản gửi email nhắc lịch (Gmail + mật khẩu ứng dụng). Trống thì in email ra log |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | trống | Tài khoản gửi email nhắc lịch (Gmail + mật khẩu ứng dụng). Điền bằng `cai-gmail.bat`. Trống thì in email ra log |
 | `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `587` | Máy chủ SMTP (cổng 465 thì dùng SSL) |
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ tính giờ uống thuốc và tái khám |
-| `APP_URL` | `http://localhost:5173` | Đường dẫn ghi trong email nhắc |
+| `APP_URL` | `http://localhost:5173` | Đường dẫn ghi trong email nhắc; là `localhost` thì email không kèm đường dẫn |
 | `REMINDERS_ENABLED` | `true` | Bật/tắt bộ nhắc chạy nền |
 | `SIGNUP_CODE` | trống | Mã mời; khác rỗng thì phải nhập đúng mã mới đăng ký được |
 | `DAILY_AI_LIMIT` | `0` | Số lượt hỏi AI tối đa mỗi tài khoản mỗi ngày; `0` = không giới hạn |

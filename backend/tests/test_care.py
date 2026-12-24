@@ -102,6 +102,8 @@ def test_email_verification(settings):
         mail = svc.mailer.outbox[-1]
         code = mail.subject.split(": ")[1]
         assert mail.to == "an@gmail.com" and code.isdigit() and len(code) == 6
+        assert code in mail.body and code in mail.html
+        assert 0 < r.json()["resend_after"] <= 60
         # gửi lại ngay -> phải đợi
         assert http.post("/api/account/email", json={"email": "an@gmail.com"}, headers=h).status_code == 429
         # chưa xác minh thì chưa dùng để nhắc
@@ -117,6 +119,51 @@ def test_email_verification(settings):
         assert r.json()["notify_meds"] is False
         assert http.post("/api/account/notifications/test", headers=h).status_code == 200
         assert http.delete("/api/account/email", headers=h).json()["email"] == ""
+
+
+def test_otp_sending_is_limited(settings, monkeypatch):
+    """Link web là công khai: không để ai lợi dụng Gmail của chủ web gửi thư hàng loạt."""
+    from app import auth as auth_module
+
+    clock = [1_800_000_000.0]
+    monkeypatch.setattr(auth_module.time, "time", lambda: clock[0])
+    with TestClient(create_app(settings, client=FakeClient([]))) as http:
+        h = login(http)
+        send = lambda: http.post("/api/account/email", json={"email": "an@gmail.com"}, headers=h).status_code  # noqa: E731
+        assert send() == 200
+        http.delete("/api/account/email", headers=h)
+        assert send() == 429  # gỡ email không làm mất thời gian chờ
+        for _ in range(auth_module.EMAIL_CODES_PER_DAY - 1):
+            clock[0] += 61
+            assert send() == 200
+        clock[0] += 61
+        assert send() == 429  # hết lượt trong ngày
+        clock[0] += 24 * 3600
+        assert send() == 200
+
+
+def test_setup_gmail_saves_only_after_a_successful_send(tmp_path, monkeypatch):
+    from app.notify import Mailer, MailError
+    from scripts import setup_gmail
+
+    env = tmp_path / ".env"
+    env.write_text("\ufeffANTHROPIC_API_KEY=khoa\r\nSMTP_USERNAME=\r\nSMTP_PASSWORD=\r\n# ghi chú\r\n", encoding="utf-8", newline="")
+    before = env.read_bytes()
+    monkeypatch.setattr(setup_gmail, "ENV_FILE", env)
+    monkeypatch.setattr("builtins.input", lambda _="": "gui@gmail.com")
+    passwords = iter(["sai", "aaaa bbbb cccc dddd", "abcd efgh ijkl mnop"])
+    monkeypatch.setattr(setup_gmail, "getpass", lambda _="": next(passwords))
+
+    async def send(self, to, subject, body, html=""):
+        if self._password() == "aaaabbbbccccdddd":
+            assert env.read_bytes() == before
+            raise MailError("Gmail từ chối đăng nhập.")
+
+    monkeypatch.setattr(Mailer, "send", send)
+    assert setup_gmail.main() == 0
+    lines = env.read_text(encoding="utf-8").splitlines()
+    assert lines[:4] == ["ANTHROPIC_API_KEY=khoa", "SMTP_USERNAME=gui@gmail.com", "SMTP_PASSWORD=abcdefghijklmnop", "# ghi chú"]
+    assert "SMTP_HOST=smtp.gmail.com" in lines
 
 
 def test_reminders_are_sent_once_at_the_right_time(settings):

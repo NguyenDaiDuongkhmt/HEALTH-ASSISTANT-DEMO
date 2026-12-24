@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import math
 import re
 import secrets
 import sqlite3
@@ -77,6 +78,7 @@ EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 EMAIL_CODE_TTL = 10 * 60
 EMAIL_CODE_COOLDOWN = 60  # giây giữa hai lần gửi mã
 EMAIL_CODE_MAX_ATTEMPTS = 5
+EMAIL_CODES_PER_DAY = 10  # số mã tối đa gửi cho một tài khoản trong 24 giờ
 
 
 class AuthError(Exception):
@@ -151,6 +153,7 @@ class AuthStore:
         # Giá trị băm giả để thời gian xử lý "tên không tồn tại" giống "sai mật khẩu"
         self._dummy_hash = hash_password(secrets.token_hex(8), n=scrypt_n)
         self._failed: dict[str, list[float]] = {}
+        self._codes_sent: dict[str, list[float]] = {}  # các lần gửi mã OTP trong 24 giờ qua
 
     def _exec(self, sql: str, params: tuple = ()) -> "_Result":
         # Đọc hết kết quả TRONG lúc giữ khoá: kết nối SQLite dùng chung giữa các luồng, nếu
@@ -277,9 +280,15 @@ class AuthStore:
         return {
             "email": row["email"] if row else "",
             "pending_email": pending["email"] if pending else "",
+            "resend_after": self._resend_after(user_id),
             "notify_meds": bool(row["notify_meds"]) if row else True,
             "notify_followups": bool(row["notify_followups"]) if row else True,
         }
+
+    def _resend_after(self, user_id: str) -> int:
+        """Số giây còn phải đợi trước khi được gửi mã tiếp theo."""
+        sent = self._codes_sent.get(user_id)
+        return max(0, math.ceil(EMAIL_CODE_COOLDOWN - (time.time() - sent[-1]))) if sent else 0
 
     def start_email_verification(self, user_id: str, email: str) -> tuple[str, str]:
         """Tạo mã xác minh cho email mới. Trả về (email đã chuẩn hoá, mã 6 số) để gửi đi."""
@@ -287,10 +296,12 @@ class AuthStore:
         if len(email) > 254 or not EMAIL_RE.match(email):
             raise AuthError(422, "Địa chỉ email chưa đúng. Ví dụ: tenban@gmail.com")
         now = time.time()
-        row = self._exec("SELECT sent_at FROM email_codes WHERE user_id=?", (user_id,)).fetchone()
-        if row and now - row["sent_at"] < EMAIL_CODE_COOLDOWN:
-            wait = int(EMAIL_CODE_COOLDOWN - (now - row["sent_at"])) + 1
+        if wait := self._resend_after(user_id):
             raise AuthError(429, f"Vui lòng đợi {wait} giây rồi gửi lại mã.")
+        sent = [t for t in self._codes_sent.get(user_id, []) if now - t < 24 * 3600]
+        if len(sent) >= EMAIL_CODES_PER_DAY:
+            raise AuthError(429, "Bạn đã yêu cầu quá nhiều mã hôm nay. Vui lòng thử lại vào ngày mai.")
+        self._codes_sent[user_id] = [*sent, now]
         code = f"{secrets.randbelow(10**6):06d}"
         self._exec(
             "INSERT INTO email_codes(user_id, email, code_hash, sent_at, expires_at, attempts) VALUES (?,?,?,?,?,0) "
@@ -302,6 +313,12 @@ class AuthStore:
 
     def cancel_email_verification(self, user_id: str) -> None:
         self._exec("DELETE FROM email_codes WHERE user_id=?", (user_id,))
+
+    def code_not_delivered(self, user_id: str) -> None:
+        """Gửi email thất bại: huỷ mã và không tính lần gửi này, để người dùng thử lại được ngay."""
+        self.cancel_email_verification(user_id)
+        if self._codes_sent.get(user_id):
+            self._codes_sent[user_id].pop()
 
     def verify_email(self, user_id: str, code: str) -> str:
         row = self._exec(

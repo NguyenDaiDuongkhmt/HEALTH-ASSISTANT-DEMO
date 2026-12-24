@@ -84,6 +84,7 @@ export interface VisitDraft extends Visit {
 export interface NotifySettings {
   email: string
   pending_email: string
+  resend_after: number // số giây phải đợi trước khi gửi lại mã OTP
   notify_meds: boolean
   notify_followups: boolean
   mail_configured: boolean
@@ -287,7 +288,7 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
-    }).then((r) => json<{ pending_email: string; mail_configured: boolean }>(r)),
+    }).then((r) => json<NotifySettings>(r)),
   verifyEmail: (code: string) =>
     authFetch('/api/account/email/verify', {
       method: 'POST',

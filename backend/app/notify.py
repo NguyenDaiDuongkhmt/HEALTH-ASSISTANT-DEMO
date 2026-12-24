@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import smtplib
 import ssl
 from collections import defaultdict
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr
+from html import escape
 from zoneinfo import ZoneInfo
 
 from .auth import AuthStore
@@ -68,6 +70,7 @@ class Mail:
     to: str
     subject: str
     body: str
+    html: str = ""  # bản có định dạng; ứng dụng mail không hỗ trợ thì dùng body
 
 
 class Mailer:
@@ -91,6 +94,8 @@ class Mailer:
         msg["To"] = mail.to
         msg["Subject"] = mail.subject
         msg.set_content(mail.body)
+        if mail.html:
+            msg.add_alternative(mail.html, subtype="html")
         context = ssl.create_default_context()
         if self.s.smtp_port == 465:
             with smtplib.SMTP_SSL(self.s.smtp_host, self.s.smtp_port, context=context, timeout=30) as smtp:
@@ -102,9 +107,9 @@ class Mailer:
                 smtp.login(self.s.smtp_username.strip(), self._password())
                 smtp.send_message(msg)
 
-    async def send(self, to: str, subject: str, body: str) -> None:
+    async def send(self, to: str, subject: str, body: str, html: str = "") -> None:
         """Gửi email; lỗi được ném ra dưới dạng MailError kèm lời giải thích tiếng Việt."""
-        mail = Mail(to, subject, body)
+        mail = Mail(to, subject, body, html)
         self.outbox.append(mail)
         del self.outbox[:-50]
         if not self.configured:
@@ -116,7 +121,23 @@ class Mailer:
         except Exception as e:
             log.error("Gửi email tới %s thất bại: %r", mail.to, e)
             raise MailError(explain_smtp_error(e, self.s.smtp_host)) from e
-        log.info("Đã gửi email '%s'", subject)
+        log.info("Đã gửi email '%s'", re.sub(r"\d{6}", "******", subject))  # không ghi mã OTP vào log
+
+
+def otp_mail(username: str, code: str, minutes: int) -> tuple[str, str, str]:
+    """Email chứa mã OTP xác minh địa chỉ: (tiêu đề, bản chữ thường, bản HTML)."""
+    warn = "Không đưa mã này cho bất kỳ ai. Nếu bạn không yêu cầu, hãy bỏ qua email này."
+    body = (f"Xin chào {username},\n\nMã OTP xác minh email của bạn trong OCEAN là: {code}\n"
+            f"Mã có hiệu lực trong {minutes} phút.\n\n{warn}")
+    html = f"""<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0b2a4a">
+<h2 style="margin:0 0 16px;color:#1668b0">OCEAN</h2>
+<p>Xin chào {escape(username)},</p>
+<p>Mã OTP xác minh email của bạn là:</p>
+<p style="font-size:34px;font-weight:bold;letter-spacing:8px;text-align:center;background:#eaf3fb;border-radius:10px;padding:16px;margin:16px 0">{code}</p>
+<p>Mã có hiệu lực trong <b>{minutes} phút</b>.</p>
+<p style="color:#5b6b7c;font-size:13px">{warn}</p>
+</div>"""
+    return f"Mã OTP xác minh email: {code}", body, html
 
 
 class ReminderService:
@@ -210,8 +231,10 @@ class ReminderService:
 
     # ------------------------------------------------------------ nội dung
     def _footer(self) -> str:
+        # Địa chỉ localhost chỉ mở được trên máy chạy web nên không đưa vào email
+        link = "" if "localhost" in self.s.app_url else f"Xem sổ khám bệnh: {self.s.app_url}\n"
         return (
-            f"\n\nXem sổ khám bệnh: {self.s.app_url}\n"
+            f"\n\n{link}"
             "Bạn nhận email này vì đã bật nhắc lịch trong OCEAN. "
             "Có thể tắt trong mục \"Nhắc lịch & email\" của ứng dụng.\n"
             "Lưu ý: luôn dùng thuốc theo đúng chỉ định của bác sĩ."

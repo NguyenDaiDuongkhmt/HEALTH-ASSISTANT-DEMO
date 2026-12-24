@@ -18,9 +18,17 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
+  const [wait, setWait] = useState(0) // giây còn phải đợi trước khi gửi lại mã
+
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait(wait - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
 
   const apply = (n: NotifySettings) => {
     setS(n)
+    setWait(n.resend_after)
     onChanged?.(n)
   }
 
@@ -45,9 +53,9 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
   const sendCode = (to = email) =>
     run(async () => {
       const r = await api.sendEmailCode(to)
-      setS((x) => (x ? { ...x, pending_email: r.pending_email, mail_configured: r.mail_configured } : x))
+      apply(r)
       setCode('')
-      setMsg(`Đã gửi mã tới ${r.pending_email}.`)
+      if (r.mail_configured) setMsg(`Đã gửi mã OTP tới ${r.pending_email}.`)
     })
 
   const verify = () =>
@@ -68,8 +76,8 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
 
   const devNote = !s.mail_configured && (
     <p className="dev-note">
-      Máy chủ chưa cấu hình gửi email (SMTP) nên đang chạy chế độ thử: email không được gửi đi mà được in ra cửa sổ
-      đang chạy backend. Mã xác minh nằm ở đó.
+      <b>Email chưa được gửi đi</b> vì web chưa kết nối Gmail. Người quản lý web: bấm đúp <b>cai-gmail.bat</b> trong thư
+      mục dự án, làm theo hướng dẫn, rồi chạy lại <b>chay-web.bat</b>.
     </p>
   )
 
@@ -89,7 +97,7 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
           </label>
           <div className="actions">
             <button className="primary" disabled={busy || !email.trim()}>
-              {busy ? 'Đang gửi…' : 'Gửi mã xác minh'}
+              {busy ? 'Đang gửi…' : 'Gửi mã OTP'}
             </button>
             {mode === 'settings' && editing && (
               <button type="button" className="ghost" onClick={() => setEditing(false)}>Huỷ</button>
@@ -106,7 +114,11 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
           }}
         >
           <p>
-            Nhập mã 6 số đã gửi tới <b>{s.pending_email}</b> (có thể nằm trong mục Thư rác / Quảng cáo).
+            {s.mail_configured ? (
+              <>Nhập mã OTP 6 số đã gửi tới <b>{s.pending_email}</b>. Mã có hiệu lực 10 phút; không thấy thì xem mục Thư rác.</>
+            ) : (
+              <>Mã OTP cho <b>{s.pending_email}</b></>
+            )}
           </p>
           <input
             className="code-input"
@@ -117,11 +129,13 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
             placeholder="______"
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
             autoFocus
-            aria-label="Mã xác minh"
+            aria-label="Mã OTP"
           />
           <div className="actions">
             <button className="primary" disabled={busy || code.length !== 6}>Xác minh</button>
-            <button type="button" className="ghost" disabled={busy} onClick={() => sendCode(s.pending_email)}>Gửi lại mã</button>
+            <button type="button" className="ghost" disabled={busy || wait > 0} onClick={() => sendCode(s.pending_email)}>
+              {wait > 0 ? `Gửi lại mã (${wait}s)` : 'Gửi lại mã'}
+            </button>
             <button
               type="button"
               className="link-button"
@@ -176,7 +190,7 @@ export default function EmailSetup({ mode, username, onDone, onChanged }: Props)
               <button className="ghost" onClick={() => { setEmail(s.email); setEditing(true) }}>Đổi email</button>
               <button className="ghost" disabled={busy} onClick={() => run(async () => {
                 const r = await api.testEmail()
-                setMsg(r.mail_configured ? `Đã gửi email thử tới ${s.email}.` : 'Đã tạo email thử (chế độ thử: xem trong cửa sổ backend).')
+                setMsg(r.mail_configured ? `Đã gửi email thử tới ${s.email}.` : '')
               })}>
                 Gửi email thử
               </button>

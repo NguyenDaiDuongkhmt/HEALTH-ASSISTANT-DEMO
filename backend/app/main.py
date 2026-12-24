@@ -23,11 +23,11 @@ from pydantic import BaseModel, Field
 
 from .agent.orchestrator import HealthAgent
 from .agent.tools import ToolRegistry
-from .auth import AuthError, AuthStore, User
+from .auth import EMAIL_CODE_TTL, AuthError, AuthStore, User
 from .care import ParseError, VisitIn, parse_visit_text
 from .config import BACKEND_DIR, Settings, get_settings
 from .memory.store import PROFILE_KEYS, MemoryStore
-from .notify import Mailer, MailError, ReminderService
+from .notify import Mailer, MailError, ReminderService, otp_mail
 from .rag.embeddings import build_embedder
 from .rag.ingest import SUPPORTED, chunk_document, read_document
 from .rag.store import KnowledgeStore
@@ -421,22 +421,18 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         svc(request).auth.set_notify_prefs(user.id, body.notify_meds, body.notify_followups)
         return get_notifications(request, user)
 
-    @app.post("/api/account/email", summary="Gửi mã xác minh tới email mới")
+    @app.post("/api/account/email", summary="Gửi mã OTP tới email mới")
     async def start_email(body: EmailRequest, request: Request, user: CurrentUser):
         s = svc(request)
         email, code = auth_call(s.auth.start_email_verification, user.id, body.email)
         try:
-            await s.mailer.send(
-                email, f"Mã xác minh: {code}",
-                f"Xin chào {user.username},\n\nMã xác minh email của bạn trong OCEAN là: {code}\n"
-                "Mã có hiệu lực trong 10 phút.\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.",
-            )
+            await s.mailer.send(email, *otp_mail(user.username, code, EMAIL_CODE_TTL // 60))
         except MailError as e:
-            s.auth.cancel_email_verification(user.id)
+            s.auth.code_not_delivered(user.id)
             raise HTTPException(502, f"Không gửi được email. {e}") from None
-        return {"pending_email": email, "mail_configured": s.mailer.configured}
+        return get_notifications(request, user)
 
-    @app.post("/api/account/email/verify", summary="Nhập mã xác minh")
+    @app.post("/api/account/email/verify", summary="Nhập mã OTP")
     def verify_email(body: CodeRequest, request: Request, user: CurrentUser):
         auth_call(svc(request).auth.verify_email, user.id, body.code)
         return get_notifications(request, user)
