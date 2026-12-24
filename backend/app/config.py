@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     max_agent_steps: int = 8  # số vòng gọi tool tối đa trong một lượt hỏi
 
     # --- Kho tài liệu nội bộ (RAG) ---
-    # False: không dùng kho tài liệu và bảng thuốc soạn sẵn; kiến thức y khoa chỉ lấy từ trang web bên dưới.
-    knowledge_base_enabled: bool = False
+    # True: tra kho trước, web bổ sung. False: không dùng kho tài liệu và bảng thuốc soạn sẵn; kiến thức y khoa chỉ lấy từ trang web bên dưới.
+    knowledge_base_enabled: bool = True
     knowledge_dir: Path = BACKEND_DIR.parent / "data" / "knowledge"
     qdrant_url: str = ""
     qdrant_path: Path = BACKEND_DIR / "storage" / "qdrant"

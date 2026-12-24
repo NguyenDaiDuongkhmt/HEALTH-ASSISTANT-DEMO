@@ -130,12 +130,26 @@ def test_parse_domains():
 
 def _web_only(memory, settings_kw=None):
     client = FakeClient([message([{"type": "text", "text": "Ok."}])])
-    settings = Settings(_env_file=None, **(settings_kw or {}))
+    settings = Settings(_env_file=None, **{"knowledge_base_enabled": False, **(settings_kw or {})})
     return HealthAgent(settings, ToolRegistry(None, memory), memory, client=client), client
 
 
-def test_default_uses_only_one_medical_website(memory):
-    """Mặc định: không kho tài liệu, không bảng thuốc soạn sẵn; chỉ tra trong một trang web."""
+def test_default_uses_knowledge_base_then_website(knowledge, memory):
+    """Mặc định: tra kho trước, Cẩm nang MSD bổ sung."""
+    client = FakeClient([message([{"type": "text", "text": "Ok."}])])
+    agent = HealthAgent(Settings(_env_file=None), ToolRegistry(knowledge, memory), memory, client=client)
+    run(agent, None, "Triệu chứng bệnh sởi?")
+    req = client.requests[0]
+    names = [t["name"] for t in req["tools"]]
+    assert "search_health_knowledge" in names and "lookup_drug_info" in names
+    assert names[-1] == "web_search" and req["tools"][-1]["allowed_domains"] == ["msdmanuals.com"]
+    prompt = req["system"][0]["text"]
+    assert "Tra search_health_knowledge trước" in prompt and "chỉ tìm trong Cẩm nang MSD (msdmanuals.com)" in prompt
+    assert "lịch tiêm chủng nước ngoài" in prompt and "{" not in prompt
+
+
+def test_web_only_uses_one_medical_website(memory):
+    """Tắt kho: không kho tài liệu, không bảng thuốc soạn sẵn; chỉ tra trong một trang web."""
     agent, client = _web_only(memory)
     assert run(agent, None, "Triệu chứng bệnh sởi?")[-1]["type"] == "done"
     req = client.requests[0]
