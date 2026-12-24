@@ -161,6 +161,7 @@ pytest -q
 cd backend
 python -m scripts.eval_retrieval --k 5 --out ../docs/eval_retrieval.md
 python -m scripts.eval_compare --out ../docs/so_sanh_cau_hinh.md   # so sánh 6 cấu hình tìm kiếm
+python -m scripts.eval_models --out ../docs/so_sanh_mo_hinh.md      # thêm embedding E5 và rerank (cài thêm gói, xem đầu file)
 ```
 
 Kết quả với embedding `hashing` (51 câu hỏi): xem [docs/eval_retrieval.md](docs/eval_retrieval.md).

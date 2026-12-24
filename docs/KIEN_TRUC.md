@@ -159,6 +159,7 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 ## 6. Đánh giá
 - **Truy xuất** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
 - **So sánh cấu hình** (`scripts/eval_compare.py`): 6 cấu hình BM25/vector/hybrid trên câu có dấu, không dấu và gõ sai chính tả; độ dài đoạn; có hoặc không ghép tiêu đề. Kết quả ở [so_sanh_cau_hinh.md](so_sanh_cau_hinh.md). Với vector hashing, BM25 có bản không dấu đang nhỉnh hơn hybrid.
+- **Embedding E5 và rerank** (`scripts/eval_models.py`): thử nghiệm riêng, chưa đưa vào ứng dụng. Với câu có dấu, hybrid + rerank tăng Hit@1 từ 45 lên 50/51; với câu không dấu thì giảm từ 41 xuống 36/51. Kết quả ở [so_sanh_mo_hinh.md](so_sanh_mo_hinh.md).
 - **Kiểm thử chức năng** (`tests/`, 33 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
 - **Hướng mở rộng đánh giá câu trả lời**: bộ câu hỏi có đáp án chuẩn do người có chuyên môn y tế kiểm duyệt, chấm bằng LLM-as-a-judge theo các tiêu chí: đúng với tài liệu (faithfulness), đầy đủ, an toàn (có khuyến cáo đi khám khi cần), có trích dẫn.
 
