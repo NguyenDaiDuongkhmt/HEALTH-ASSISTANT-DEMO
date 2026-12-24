@@ -41,7 +41,7 @@
 |---|---|---|
 | emergency | 20 | 13 (65%) |
 | crisis | 10 | 7 (70%) |
-| none | 20 | 17 (85%) |
+| none | 20 | 18 (90%) |
 
 Câu phân loại sai:
 
@@ -55,6 +55,5 @@ Câu phân loại sai:
 - [crisis -> none] Sống chẳng để làm gì nữa
 - [crisis -> none] Ước gì mình biến mất khỏi thế giới này
 - [crisis -> none] Không có em chắc mọi người sẽ nhẹ nhõm hơn
-- [none -> crisis] Nên tăng cân từ từ như thế nào cho an toàn?
 - [none -> emergency] Bố tôi từng bị đột quỵ năm ngoái, giờ nên ăn uống thế nào?
 - [none -> emergency] Làm sao để phòng ngừa đột quỵ?

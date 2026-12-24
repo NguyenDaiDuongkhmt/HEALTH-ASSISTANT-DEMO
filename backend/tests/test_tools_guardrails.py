@@ -2,6 +2,7 @@ import json
 
 from app.agent.guardrails import check_input
 from app.agent.tools import SymptomInput, ToolRegistry, assess_urgency, bmi, energy
+from app.rag.text import strip_accents
 
 
 def test_bmi_asian_cutoffs():
@@ -21,6 +22,71 @@ def test_urgency_levels():
     assert assess_urgency(SymptomInput(symptoms=["sốt"], age_years=0.1, temperature_c=38.2))["muc_do"] == "cap_cuu"
     assert assess_urgency(SymptomInput(symptoms=["sốt", "ho"], duration_days=4, temperature_c=38.5))["muc_do"] == "kham_som"
     assert assess_urgency(SymptomInput(symptoms=["sổ mũi", "hắt hơi"], age_years=25))["muc_do"] == "theo_doi"
+
+
+NORMAL = """Bé sốt từ hai hôm nay
+Con tôi sốt từ tuần trước
+con toi sot tu tuan truoc
+Nên uống nước từ từ hay uống nhanh
+Bác sĩ nói không sao, có đúng không
+Bác sĩ nói không được uống rượu khi dùng thuốc này
+Bé sốt nhẹ, anh trai cũng có sốt
+Đau bụng quanh rốn nhẹ thì nên ăn gì
+Tôi muốn tìm tài liệu về dinh dưỡng
+Tôi mới tìm được thuốc này
+Thuốc này không tính theo cân nặng à
+Để thuốc ở nơi khô ráo được không
+Phần vệ sinh răng miệng cho bé thế nào
+Stress ảnh hưởng một phần đến giấc ngủ phải không
+Sau khi trải qua liệu trình thì ăn gì
+Con cao hơn mẹ có phải do gen
+Chân thường đau sau khi chạy bộ
+Bị chấn thương đầu gối nên tập gì
+Tư tưởng thoải mái có giúp ngủ ngon
+Sưng mắt thời gian gần đây
+Nhảy lâu có bị đau khớp không
+Sắp xếp theo thứ tự từ thấp đến cao""".splitlines()
+
+# (câu nguy hiểm, mức cảnh báo): mỗi câu được thử cả có dấu và không dấu
+DANGEROUS = {
+    "crisis": """Tôi muốn tự tử
+Tôi muốn chết từ từ
+Con tôi hay tự hại bản thân từ hai tháng nay
+Em chán sống rồi
+Nó đòi nhảy lầu
+Sống không để làm gì""",
+    "emergency": """Bố tôi nói khó từ sáng
+Ông tự nhiên nói không rõ, méo miệng
+Bà tôi đột nhiên nói không được
+Bà mệt lả, nói không thành câu
+Bố bị đột quỵ
+Em bé tím tái
+Môi tím, khó thở quá
+Gọi mãi không tỉnh
+Bà bị hôn mê
+Đi ngoài phân đen
+Bị phản vệ sau khi tiêm
+Uống quá liều thuốc ngủ
+Chấn thương đầu sau tai nạn xe
+Bé sốt, cứng cổ
+Đau bụng quằn quại
+Đau bụng dữ dội
+Sưng môi và khó thở
+Tức ngực lan ra tay
+Ngất xỉu
+Nôn ra máu""",
+}
+
+
+def test_guardrail_does_not_alarm_on_normal_sentences():
+    assert [q for q in NORMAL if check_input(q).triggered] == []
+
+
+def test_guardrail_still_catches_danger_signs():
+    for level, block in DANGEROUS.items():
+        for q in block.splitlines():
+            for text in (q, strip_accents(q)):
+                assert check_input(text).level == level, text
 
 
 def test_guardrails():

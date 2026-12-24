@@ -119,7 +119,7 @@ Một tài khoản có nhiều hồ sơ; phiên trò chuyện và thông tin s�
 Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn bản tự do, giúp tránh lưu thông tin không cần thiết, dễ hiển thị và dễ xoá (quyền riêng tư). Agent ghi bằng tool `save_user_profile`, người dùng sửa trong trang Hồ sơ.
 
 ### 4.5 An toàn (Guardrails)
-1. **Guardrail đầu vào theo luật** (`guardrails.py`): biểu thức chính quy trên văn bản đã bỏ dấu, phát hiện 11 nhóm dấu hiệu cấp cứu và ý nghĩ tự hại. Chạy trước LLM: không tốn token, không phụ thuộc mô hình, kiểm thử được.
+1. **Guardrail đầu vào theo luật** (`guardrails.py`): biểu thức chính quy trên văn bản đã bỏ dấu, khớp trọn từ, phát hiện 11 nhóm dấu hiệu cấp cứu và ý nghĩ tự hại. Cụm thường gặp trùng với dấu hiệu nguy hiểm khi bỏ dấu ("từ từ" / "tự tử") được bỏ qua nếu gõ có dấu; gõ không dấu thì vẫn cảnh báo cho an toàn. Chạy trước LLM: không tốn token, không phụ thuộc mô hình, kiểm thử được.
 2. **Chỉ dẫn trong prompt**: phạm vi vai trò (không chẩn đoán, không kê đơn), ưu tiên cấp cứu, đối tượng đặc biệt, nhắc "chỉ tham khảo".
 3. **Tool triage** cho triệu chứng cụ thể (luật về nhiệt độ, tuổi, thai kỳ, thời gian).
 4. **Giao diện**: banner cảnh báo, nút gọi 115, dòng miễn trừ trách nhiệm luôn hiển thị.
@@ -160,7 +160,7 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - **Truy xuất** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
 - **So sánh cấu hình** (`scripts/eval_compare.py`): 6 cấu hình BM25/vector/hybrid trên câu có dấu, không dấu và gõ sai chính tả; độ dài đoạn; có hoặc không ghép tiêu đề. Kết quả ở [so_sanh_cau_hinh.md](so_sanh_cau_hinh.md). Với vector hashing, BM25 có bản không dấu đang nhỉnh hơn hybrid.
 - **Embedding E5 và rerank** (`scripts/eval_models.py`): thử nghiệm riêng, chưa đưa vào ứng dụng. Với câu có dấu, hybrid + rerank tăng Hit@1 từ 45 lên 50/51; với câu không dấu thì giảm từ 41 xuống 36/51. Kết quả ở [so_sanh_mo_hinh.md](so_sanh_mo_hinh.md).
-- **Kiểm thử chức năng** (`tests/`, 47 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
+- **Kiểm thử chức năng** (`tests/`, 49 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
 - **Hướng mở rộng đánh giá câu trả lời**: bộ câu hỏi có đáp án chuẩn do người có chuyên môn y tế kiểm duyệt, chấm bằng LLM-as-a-judge theo các tiêu chí: đúng với tài liệu (faithfulness), đầy đủ, an toàn (có khuyến cáo đi khám khi cần), có trích dẫn.
 
 ## 7. Gợi ý khung báo cáo (theo đồ án mẫu)
