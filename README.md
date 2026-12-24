@@ -160,6 +160,7 @@ pytest -q
 ```bash
 cd backend
 python -m scripts.eval_retrieval --k 5 --out ../docs/eval_retrieval.md
+python -m scripts.eval_compare --out ../docs/so_sanh_cau_hinh.md   # so sánh 6 cấu hình tìm kiếm
 ```
 
 Kết quả với embedding `hashing` (51 câu hỏi): xem [docs/eval_retrieval.md](docs/eval_retrieval.md).
