@@ -221,7 +221,7 @@ export const api = {
     }).then((r) => json<{ token: string; username: string }>(r)),
   checkUsername: (username: string) =>
     fetch(`/api/auth/check-username?username=${encodeURIComponent(username)}`).then((r) => json<{ available: boolean }>(r)),
-  me: () => authFetch('/api/auth/me').then((r) => json<{ username: string; is_admin: boolean }>(r)),
+  me: () => authFetch('/api/auth/me').then((r) => json<{ username: string; is_admin: boolean; knowledge_base: boolean }>(r)),
   logout: () => authFetch('/api/auth/logout', { method: 'POST' }).then((r) => json(r)),
 
   patients: () => authFetch('/api/patients').then((r) => json<{ patients: Patient[] }>(r)).then((r) => r.patients),

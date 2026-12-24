@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     claude_enable_fallback: bool = True
     max_agent_steps: int = 8  # số vòng gọi tool tối đa trong một lượt hỏi
 
-    # --- RAG ---
+    # --- Kho tài liệu nội bộ (RAG) ---
+    # False: không dùng kho tài liệu và bảng thuốc soạn sẵn; kiến thức y khoa chỉ lấy từ trang web bên dưới.
+    knowledge_base_enabled: bool = False
     knowledge_dir: Path = BACKEND_DIR.parent / "data" / "knowledge"
     qdrant_url: str = ""
     qdrant_path: Path = BACKEND_DIR / "storage" / "qdrant"
@@ -31,15 +33,12 @@ class Settings(BaseSettings):
     chunk_overlap: int = 150
     retrieval_top_k: int = 5
 
-    # --- Tra cứu web (chỉ trong các trang y tế liệt kê dưới đây) ---
+    # --- Tra cứu web (chỉ trong trang liệt kê dưới đây; nhiều trang thì cách nhau bằng dấu phẩy) ---
     # Anthropic tính phí riêng cho mỗi lần tra, cộng với token của nội dung tìm được.
     web_search_enabled: bool = True
     web_search_max_uses: int = 3  # số lần tra web tối đa cho một câu hỏi
-    web_search_domains: str = (
-        "moh.gov.vn,vncdc.gov.vn,dav.gov.vn,viendinhduong.vn,bachmai.gov.vn,benhviennhitrunguong.gov.vn,"
-        "suckhoedoisong.vn,vinmec.com,tamanhhospital.vn,medlatec.vn,"
-        "who.int,cdc.gov,nih.gov,medlineplus.gov,fda.gov,nhs.uk,mayoclinic.org"
-    )
+    # Mặc định: Cẩm nang MSD, sách tra cứu y khoa có bản tiếng Việt
+    web_search_domains: str = "msdmanuals.com"
 
     # --- Memory ---
     database_path: Path = BACKEND_DIR / "storage" / "health_assistant.db"

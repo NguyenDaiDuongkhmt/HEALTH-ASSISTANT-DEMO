@@ -211,8 +211,12 @@ def drug_info(name: str) -> dict | None:
 
 
 # ------------------------------------------------------------------ registry
+# Công cụ lấy kiến thức từ dữ liệu soạn sẵn; bỏ hết khi KNOWLEDGE_BASE_ENABLED=false
+KNOWLEDGE_BASE_TOOLS = ("search_health_knowledge", "lookup_drug_info")
+
+
 class ToolRegistry:
-    def __init__(self, knowledge: KnowledgeStore, memory: MemoryStore, user_id: str = "default", top_k: int = 5,
+    def __init__(self, knowledge: KnowledgeStore | None, memory: MemoryStore, user_id: str = "default", top_k: int = 5,
                  timezone: str = "Asia/Ho_Chi_Minh"):
         self.tz = ZoneInfo(timezone)
         self.knowledge = knowledge
@@ -228,10 +232,13 @@ class ToolRegistry:
             "save_user_profile": (ProfileInput, self._save_profile),
             "get_care_records": (CareInput, self._care),
         }
+        if knowledge is None:
+            for name in KNOWLEDGE_BASE_TOOLS:
+                del self._handlers[name]
 
     # ---- definitions sent to Claude (thứ tự cố định để prompt cache ổn định)
     @staticmethod
-    def definitions() -> list[dict]:
+    def definitions(knowledge_base: bool = True) -> list[dict]:
         def schema(model: type[BaseModel]) -> dict:
             s = model.model_json_schema()
             s.pop("title", None)
@@ -296,6 +303,8 @@ class ToolRegistry:
                 "input_schema": schema(CareInput),
             },
         ]
+        if not knowledge_base:
+            tools = [t for t in tools if t["name"] not in KNOWLEDGE_BASE_TOOLS]
         for t in tools:
             # Tham số tool được stream ngay khi sinh ra; ta tự kiểm tra hợp lệ ở execute()
             t["eager_input_streaming"] = True

@@ -30,6 +30,7 @@ def settings(tmp_path) -> Settings:
         (kdir / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
     return Settings(
         _env_file=None,
+        knowledge_base_enabled=True,
         knowledge_dir=kdir,
         qdrant_path=tmp_path / "qdrant",
         database_path=tmp_path / "db.sqlite",

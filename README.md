@@ -12,9 +12,9 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 |---|---|
 | Trang chủ | Người chưa đăng nhập thấy trang chủ OCEAN gói gọn trong một màn hình, nút Đăng nhập / Đăng ký ở góc trên bên phải (`#dang-nhap`, `#dang-ky`). |
 | Đăng ký, đăng nhập | Mỗi người có tài khoản riêng; lịch sử trò chuyện và hồ sơ sức khoẻ tách biệt. Tên đăng nhập trùng bị từ chối. Mật khẩu chỉ lưu dạng băm scrypt có salt; sai 5 lần liên tiếp thì tạm khoá 5 phút. |
-| Hỏi đáp có trích dẫn (RAG) | Tìm kiếm hybrid (vector + BM25) trên kho tri thức. Claude trích dẫn đoạn tài liệu đã dùng, giao diện hiện chip `[1]` để mở xem nguồn. |
-| Tra cứu web y tế | Khi kho tri thức không đủ, trợ lý tự tra trực tiếp các trang được chọn trước (Bộ Y tế, bệnh viện lớn, WHO, CDC, MedlinePlus...) và dẫn link bài gốc, không cần tải tài liệu lên. Phí 10 USD cho 1.000 lần tra cộng token. Bật/tắt, giới hạn số lần và đổi danh sách trang bằng `WEB_SEARCH_*` trong `backend/.env`. |
-| Agent dùng công cụ | Claude tự quyết định gọi 7 tool: tra cứu tri thức, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, tra cứu thuốc, ghi nhớ hồ sơ, đọc sổ khám bệnh. |
+| Hỏi đáp có trích dẫn | Kiến thức y khoa lấy trực tiếp từ một trang web: Cẩm nang MSD (`msdmanuals.com`), qua công cụ tra web của Claude. Câu trả lời có chip `[1]` và link bài gốc. Phí 10 USD cho 1.000 lần tra cộng token. Đổi trang bằng `WEB_SEARCH_DOMAINS` trong `backend/.env`. |
+| Kho tài liệu nội bộ (mặc định tắt) | Đặt `KNOWLEDGE_BASE_ENABLED=true` để dùng lại RAG hybrid (vector + BM25) trên `data/knowledge` và bảng thuốc soạn sẵn; khi đó web chỉ bổ sung. |
+| Agent dùng công cụ | Claude tự quyết định gọi 5 tool cùng công cụ tra web: tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, ghi nhớ hồ sơ, đọc sổ khám bệnh. Bật kho tài liệu thì thêm 2 tool: tra kho và tra bảng thuốc. |
 | Guardrail an toàn | Bộ luật phát hiện dấu hiệu cấp cứu (đột quỵ, đau ngực, phản vệ...) và ý nghĩ tự hại, chạy trước khi gọi LLM, hiện cảnh báo và nút gọi 115. |
 | Bộ nhớ ngắn hạn | Lịch sử từng phiên trò chuyện (SQLite), tự tóm tắt khi ngữ cảnh quá dài. |
 | Nhiều hồ sơ | Một tài khoản tạo nhiều hồ sơ (bản thân, con, bố mẹ...). Tạo hồ sơ bằng các câu hỏi từng bước (giới tính, ngày sinh, mang thai, hút thuốc, tăng huyết áp, tiểu đường, dị ứng, thuốc đang dùng); câu hỏi thay đổi theo tuổi và giới tính. Mỗi hồ sơ có lịch sử trò chuyện riêng. |
@@ -23,7 +23,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Nhập bằng giọng nói | Bấm micro rồi kể lại lần khám, ví dụ "ngày 21/12 khám bệnh, mỗi ngày uống 5 viên, hẹn tái khám 30/12". Claude trích thông tin bằng structured outputs (JSON schema) thành bản nháp; người dùng kiểm tra, bổ sung rồi mới lưu. Ô chat cũng có micro. Dùng Web Speech API của Chrome/Edge. |
 | Nhắc lịch qua email | Sau khi đăng ký/đăng nhập, ứng dụng hỏi email (xác minh bằng mã 6 số). Backend có bộ nhắc chạy nền, gửi email đúng giờ uống thuốc (gom mọi hồ sơ cùng giờ vào một email) và nhắc tái khám lúc 8:00 hôm trước và 6:30 sáng hôm đó. Gửi qua SMTP (Gmail); chưa cấu hình thì in email ra log. |
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
-| Quản lý kho tri thức (chỉ quản trị viên) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
+| Quản lý kho tri thức (chỉ quản trị viên, khi bật kho) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |
 | Đánh giá | Bộ 51 câu hỏi có nhãn, đo Hit@k, Recall@k, MRR, nDCG@k cho 3 chế độ truy xuất. |
 
@@ -192,6 +192,8 @@ Khai báo trong `claude_desktop_config.json`:
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model Claude |
 | `CLAUDE_EFFORT` | `medium` | Mức suy luận: `low`, `medium`, `high`, `xhigh`, `max` |
 | `CLAUDE_ENABLE_FALLBACK` | `true` | Tự chuyển model dự phòng khi bộ lọc an toàn từ chối nhầm |
+| `KNOWLEDGE_BASE_ENABLED` | `false` | `true` để dùng lại kho tài liệu nội bộ |
+| `WEB_SEARCH_DOMAINS` | `msdmanuals.com` | Trang web được phép lấy kiến thức |
 | `EMBEDDING_BACKEND` | `hashing` | `hashing` hoặc `sentence-transformers` |
 | `QDRANT_URL` | trống | Để trống thì dùng Qdrant local (thư mục `storage/qdrant`) |
 | `COMPACTION_THRESHOLD_TOKENS` | `120000` | Ngưỡng ngữ cảnh để tự tóm tắt hội thoại |

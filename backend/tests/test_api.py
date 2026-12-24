@@ -60,7 +60,7 @@ def test_api_end_to_end(settings):
         user_auth = http.headers["Authorization"]
         admin = http.post("/api/auth/login", json={"username": "quantri", "password": "matkhau-quantri"}).json()
         http.headers["Authorization"] = f"Bearer {admin['token']}"
-        assert http.get("/api/auth/me").json() == {"username": "quantri", "is_admin": True}
+        assert http.get("/api/auth/me").json() == {"username": "quantri", "is_admin": True, "knowledge_base": True}
         docs = http.get("/api/knowledge/documents").json()
         assert len(docs["documents"]) == 20
         hits = http.post("/api/knowledge/search", json={"query": "hen phế quản", "mode": "hybrid"}).json()
@@ -119,7 +119,7 @@ def test_auth_flow(settings):
         ok = http.post("/api/auth/login", json={"username": "binh", "password": "bimat123"})
         assert ok.status_code == 200
         h = {"Authorization": f"Bearer {ok.json()['token']}"}
-        assert http.get("/api/auth/me", headers=h).json() == {"username": "binh", "is_admin": False}
+        assert http.get("/api/auth/me", headers=h).json() == {"username": "binh", "is_admin": False, "knowledge_base": True}
 
         # người dùng thường không quản lý được kho tri thức
         assert http.get("/api/knowledge/documents", headers=h).status_code == 403

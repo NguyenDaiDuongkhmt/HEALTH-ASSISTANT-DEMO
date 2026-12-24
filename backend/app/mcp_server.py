@@ -28,11 +28,17 @@ logger = logging.getLogger(__name__)
 mcp = MCPServer(
     "health-assistant",
     version="0.1.0",
-    instructions="Công cụ hỏi đáp sức khoẻ tiếng Việt: tra cứu tri thức y khoa, phân loại mức độ khẩn cấp "
-    "của triệu chứng, tra cứu thuốc, tính BMI. Thông tin chỉ mang tính tham khảo.",
+    instructions="Công cụ sức khoẻ tiếng Việt: phân loại mức độ khẩn cấp của triệu chứng, tính BMI, và tra cứu "
+    "tài liệu, thuốc khi kho tài liệu được bật. Thông tin chỉ mang tính tham khảo.",
 )
 
 _store: KnowledgeStore | None = None
+KB_ENABLED = get_settings().knowledge_base_enabled
+
+
+def when_kb(decorator):
+    """Chỉ đăng ký khi KNOWLEDGE_BASE_ENABLED=true."""
+    return decorator if KB_ENABLED else (lambda fn: fn)
 
 
 def knowledge() -> KnowledgeStore:
@@ -48,7 +54,7 @@ def knowledge() -> KnowledgeStore:
 # ==================================================
 # TOOLS
 # ==================================================
-@mcp.tool()
+@when_kb(mcp.tool())
 def search_health_knowledge(query: str, top_k: int = 5) -> str:
     """Tìm kiếm trong cơ sở tri thức sức khoẻ tiếng Việt (hybrid: ngữ nghĩa + từ khoá)."""
     hits = knowledge().search(query, top_k=max(1, min(top_k, 10)))
@@ -77,7 +83,7 @@ def assess_symptom_urgency(
     return json.dumps(assess_urgency(inp), ensure_ascii=False, indent=2)
 
 
-@mcp.tool()
+@when_kb(mcp.tool())
 def lookup_drug_info(drug_name: str) -> str:
     """Tra cứu thông tin chung về một thuốc thông dụng."""
     r = drug_info(drug_name)
@@ -89,7 +95,7 @@ def lookup_drug_info(drug_name: str) -> str:
 # ==================================================
 # RESOURCES
 # ==================================================
-@mcp.resource("health://documents")
+@when_kb(mcp.resource("health://documents"))
 def list_documents() -> str:
     """Danh sách tài liệu trong cơ sở tri thức."""
     return json.dumps(knowledge().documents(), ensure_ascii=False, indent=2)
@@ -104,8 +110,9 @@ def symptom_consultation(symptoms: str, age: str = "không rõ") -> str:
     return (
         f"Người dùng {age} tuổi mô tả triệu chứng: {symptoms}.\n"
         "1. Gọi assess_symptom_urgency để phân loại mức độ khẩn cấp.\n"
-        "2. Gọi search_health_knowledge để tìm thông tin liên quan.\n"
-        "3. Trả lời bằng tiếng Việt: nguyên nhân thường gặp, cách chăm sóc tại nhà an toàn, "
+        + ("2. Gọi search_health_knowledge để tìm thông tin liên quan.\n" if KB_ENABLED else
+           "2. Tìm thông tin liên quan trong nguồn y khoa uy tín và ghi rõ nguồn.\n")
+        + "3. Trả lời bằng tiếng Việt: nguyên nhân thường gặp, cách chăm sóc tại nhà an toàn, "
         "dấu hiệu cần đi khám/cấp cứu. Không chẩn đoán xác định, không kê đơn."
     )
 

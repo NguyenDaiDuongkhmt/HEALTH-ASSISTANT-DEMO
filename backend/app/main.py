@@ -106,17 +106,7 @@ class SearchRequest(BaseModel):
 class Services:
     def __init__(self, settings: Settings, client=None, in_memory: bool = False):
         self.settings = settings
-        embedder = build_embedder(settings.embedding_backend, settings.embedding_model)
-        self.knowledge = KnowledgeStore(
-            embedder,
-            collection=settings.qdrant_collection,
-            qdrant_url=settings.qdrant_url,
-            qdrant_path=settings.qdrant_path,
-            in_memory=in_memory,
-        )
-        if self.knowledge.load_from_qdrant() == 0:
-            n = self.knowledge.ingest_directory(settings.knowledge_dir, settings.chunk_size, settings.chunk_overlap)
-            log.info("Đã lập chỉ mục %d đoạn tài liệu", n)
+        self.knowledge = self._open_knowledge(settings, in_memory) if settings.knowledge_base_enabled else None
         self.memory = MemoryStore(":memory:" if in_memory else settings.database_path)
         self.auth = AuthStore(":memory:" if in_memory else settings.database_path, scrypt_n=settings.auth_scrypt_n)
         if not self.auth.ensure_admin(settings.admin_username, settings.admin_password):
@@ -128,6 +118,20 @@ class Services:
         self.reminders = ReminderService(settings, self.memory, self.auth, self.mailer)
         if not self.mailer.configured:
             log.info("Chưa cấu hình SMTP_USERNAME/SMTP_PASSWORD: email chạy chế độ thử (in ra log, không gửi đi)")
+
+    @staticmethod
+    def _open_knowledge(settings: Settings, in_memory: bool) -> KnowledgeStore:
+        store = KnowledgeStore(
+            build_embedder(settings.embedding_backend, settings.embedding_model),
+            collection=settings.qdrant_collection,
+            qdrant_url=settings.qdrant_url,
+            qdrant_path=settings.qdrant_path,
+            in_memory=in_memory,
+        )
+        if store.load_from_qdrant() == 0:
+            n = store.ingest_directory(settings.knowledge_dir, settings.chunk_size, settings.chunk_overlap)
+            log.info("Đã lập chỉ mục %d đoạn tài liệu", n)
+        return store
 
 
 def bearer_token(request: Request) -> str | None:
@@ -192,7 +196,8 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         app.state.svc.reminders.start()
         yield
         await app.state.svc.reminders.stop()
-        app.state.svc.knowledge.close()
+        if app.state.svc.knowledge:
+            app.state.svc.knowledge.close()
 
     app = FastAPI(title="OCEAN API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
@@ -276,8 +281,9 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"ok": True}
 
     @app.get("/api/auth/me", summary="Người dùng hiện tại")
-    def me(user: CurrentUser):
-        return {"username": user.username, "is_admin": user.is_admin}
+    def me(request: Request, user: CurrentUser):
+        return {"username": user.username, "is_admin": user.is_admin,
+                "knowledge_base": svc(request).knowledge is not None}
 
     # ------------------------------------------------------------------ chat
     @app.post("/api/chat", summary="Hỏi đáp (Server-Sent Events)")
@@ -454,19 +460,25 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         return {"ok": True, "mail_configured": s.mailer.configured}
 
     # ------------------------------------------------------------- knowledge
+    def kb(request: Request) -> KnowledgeStore:
+        store = svc(request).knowledge
+        if store is None:
+            raise HTTPException(404, "Kho tài liệu đang tắt (KNOWLEDGE_BASE_ENABLED=false)")
+        return store
+
     @app.get("/api/knowledge/documents")
     def documents(request: Request, user: AdminUser):
-        kb = svc(request).knowledge
-        return {"documents": kb.documents(), "chunks": kb.size, "embedder": kb.embedder.name}
+        store = kb(request)
+        return {"documents": store.documents(), "chunks": store.size, "embedder": store.embedder.name}
 
     @app.post("/api/knowledge/search", summary="Thử truy xuất (không gọi LLM)")
     def search(body: SearchRequest, request: Request, user: AdminUser):
-        hits = svc(request).knowledge.search(body.query, body.top_k, body.mode)
+        hits = kb(request).search(body.query, body.top_k, body.mode)
         return [{**h.to_dict(), "dense_rank": h.dense_rank, "sparse_rank": h.sparse_rank} for h in hits]
 
     @app.post("/api/knowledge/upload", summary="Thêm tài liệu (.md, .txt, .pdf)")
     async def upload(request: Request, user: AdminUser, file: UploadFile = File(...)):
-        s = svc(request)
+        s, store = svc(request), kb(request)
         name = Path(file.filename or "").name
         suffix = Path(name).suffix.lower()
         if suffix not in SUPPORTED:
@@ -482,15 +494,15 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
         if not body.strip():
             target.unlink()
             raise HTTPException(422, "Không đọc được nội dung văn bản từ tệp")
-        s.knowledge.delete_document(stem)
+        store.delete_document(stem)
         chunks = chunk_document(stem, meta, body, s.settings.chunk_size, s.settings.chunk_overlap)
-        s.knowledge.index_chunks(chunks)
+        store.index_chunks(chunks)
         return {"doc_id": stem, "chunks": len(chunks)}
 
     @app.delete("/api/knowledge/documents/{doc_id}")
     def delete_document(doc_id: str, request: Request, user: AdminUser):
         s = svc(request)
-        removed = s.knowledge.delete_document(doc_id)
+        removed = kb(request).delete_document(doc_id)
         for suffix in SUPPORTED:
             p = s.settings.knowledge_dir / f"{doc_id}{suffix}"
             if p.resolve().parent == s.settings.knowledge_dir.resolve() and p.exists():
@@ -500,18 +512,19 @@ def create_app(settings: Settings | None = None, client=None, in_memory: bool = 
     @app.post("/api/knowledge/reindex", summary="Lập chỉ mục lại toàn bộ thư mục tri thức")
     def reindex(request: Request, user: AdminUser):
         s = svc(request)
-        n = s.knowledge.ingest_directory(s.settings.knowledge_dir, s.settings.chunk_size, s.settings.chunk_overlap)
+        n = kb(request).ingest_directory(s.settings.knowledge_dir, s.settings.chunk_size, s.settings.chunk_overlap)
         return {"chunks": n}
 
     # ----------------------------------------------------------------- misc
     @app.get("/api/health")
     def health(request: Request):
         s = svc(request)
-        return {"status": "ok", "model": s.settings.claude_model, "chunks": s.knowledge.size}
+        return {"status": "ok", "model": s.settings.claude_model, "chunks": s.knowledge.size if s.knowledge else 0}
 
     @app.get("/api/tools")
-    def tools():
-        return [{"name": t["name"], "description": t["description"]} for t in ToolRegistry.definitions()]
+    def tools(request: Request):
+        defs = ToolRegistry.definitions(svc(request).knowledge is not None)
+        return [{"name": t["name"], "description": t["description"]} for t in defs]
 
     # Phục vụ giao diện đã build (frontend/dist) nếu có - triển khai một container duy nhất
     dist = BACKEND_DIR.parent / "frontend" / "dist"

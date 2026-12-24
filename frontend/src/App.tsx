@@ -55,10 +55,10 @@ function initials(name: string) {
 }
 
 function MainApp({ username, onLogout }: { username: string; onLogout: () => void }) {
-  // Chỉ quản trị viên (ADMIN_USERNAME ở backend) mới thấy mục Kho tri thức
-  const [isAdmin, setIsAdmin] = useState(false)
+  // Mục Kho tri thức: chỉ quản trị viên (ADMIN_USERNAME ở backend) thấy, và chỉ khi backend bật kho tài liệu
+  const [showKnowledge, setShowKnowledge] = useState(false)
   useEffect(() => {
-    api.me().then((u) => setIsAdmin(u.is_admin)).catch(() => setIsAdmin(false))
+    api.me().then((u) => setShowKnowledge(u.is_admin && u.knowledge_base)).catch(() => setShowKnowledge(false))
   }, [])
 
   // Hỏi email nhận nhắc lịch ngay sau khi đăng ký / đăng nhập (một lần; bấm "Để sau" thì thôi)
@@ -234,7 +234,7 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
           <button className={tab === 'settings' ? 'active' : ''} onClick={() => { setTab('settings'); setMenuOpen(false) }}>
             Nhắc lịch & email
           </button>
-          {isAdmin && (
+          {showKnowledge && (
             <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => { setTab('knowledge'); setMenuOpen(false) }}>
               Kho tri thức <span className="admin-badge">Quản trị</span>
             </button>
@@ -290,7 +290,7 @@ function MainApp({ username, onLogout }: { username: string; onLogout: () => voi
         {tab === 'settings' && (
           <EmailSetup mode="settings" username={username} onChanged={(n) => setHasEmail(!!n.email)} />
         )}
-        {tab === 'knowledge' && isAdmin && <KnowledgeView />}
+        {tab === 'knowledge' && showKnowledge && <KnowledgeView />}
       </main>
     </div>
   )

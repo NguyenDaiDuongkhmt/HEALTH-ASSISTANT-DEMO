@@ -16,7 +16,7 @@ def run(agent, session_id, question):
 
 def make_agent(knowledge, memory, script, **settings_kw):
     client = FakeClient(script)
-    settings = Settings(_env_file=None, **settings_kw)
+    settings = Settings(_env_file=None, **{"knowledge_base_enabled": True, **settings_kw})
     agent = HealthAgent(settings, ToolRegistry(knowledge, memory), memory, client=client)
     return agent, client
 

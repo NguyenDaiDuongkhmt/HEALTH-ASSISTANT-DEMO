@@ -30,7 +30,7 @@ from ..config import Settings
 from ..memory.store import MemoryStore, format_profile
 from . import web_search
 from .guardrails import check_input
-from .prompts import COMPACTION_PROMPT, PROFILE_NOTE_TEMPLATE, SUMMARY_INTRO, SYSTEM_PROMPT, WEB_SEARCH_PROMPT
+from .prompts import COMPACTION_PROMPT, PROFILE_NOTE_TEMPLATE, SUMMARY_INTRO, system_prompt
 from .tools import ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -133,11 +133,11 @@ class HealthAgent:
 
     def _configure_web_search(self, enabled: bool) -> None:
         self.web_enabled = enabled and bool(self._web_domains)
-        self._tool_defs = ToolRegistry.definitions()
-        prompt = SYSTEM_PROMPT
+        kb = self.settings.knowledge_base_enabled
+        self._tool_defs = ToolRegistry.definitions(kb)
+        prompt = system_prompt(kb, self._web_domains if self.web_enabled else [])
         if self.web_enabled:
             self._tool_defs.append(web_search.tool_definition(self._web_domains, self.settings.web_search_max_uses))
-            prompt += WEB_SEARCH_PROMPT
         self._system = [{"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}]
 
     def _recover_web_search(self, error: str) -> bool:

@@ -1,8 +1,8 @@
 """Tra cứu web trực tiếp, chỉ trong các trang y tế được chọn trước.
 
 Dùng công cụ web_search chạy phía máy chủ Claude: không cần khoá API riêng, không phải tự tải
-tài liệu lên, và mỗi ý lấy từ web đều kèm trích dẫn tới trang gốc. Kho tri thức nội bộ vẫn được
-tra trước; web bổ sung khi kho thiếu hoặc cần thông tin mới (xem prompts.WEB_SEARCH_PROMPT).
+tài liệu lên, và mỗi ý lấy từ web đều kèm trích dẫn tới trang gốc. Mặc định đây là nguồn kiến thức
+duy nhất; nếu bật kho tài liệu nội bộ thì kho được tra trước, web bổ sung (xem prompts.system_prompt).
 """
 
 from __future__ import annotations

@@ -12,7 +12,7 @@ export const TOOL_LABELS: Record<string, string> = {
   lookup_drug_info: 'Tra cứu thông tin thuốc',
   save_user_profile: 'Ghi nhớ hồ sơ sức khoẻ',
   get_care_records: 'Đọc sổ khám bệnh',
-  web_search: 'Tra cứu các trang y tế',
+  web_search: 'Tra cứu trang y khoa',
 }
 
 export interface UITool extends Partial<ToolRecord> {

@@ -63,6 +63,8 @@ sequenceDiagram
 ## 4. Các thành phần chính
 
 ### 4.1 RAG – truy xuất tăng cường (`app/rag/`)
+> Mặc định đang **tắt** (`KNOWLEDGE_BASE_ENABLED=false`): ứng dụng chỉ lấy kiến thức trực tiếp từ web (mục 4.1b). Phần này và các số liệu đánh giá truy xuất mô tả chế độ bật kho tài liệu.
+
 - **Nạp tài liệu**: markdown có front-matter (tiêu đề, chuyên mục, nguồn), txt, pdf.
 - **Chia đoạn theo cấu trúc**: tách theo tiêu đề markdown, rồi chia đoạn khoảng 900 ký tự, chồng lấn 150 ký tự, ưu tiên ranh giới đoạn văn hoặc câu. Mỗi chunk mang đường dẫn mục (ví dụ "Sốt xuất huyết Dengue — Dấu hiệu cảnh báo"). Khi nhúng, tiêu đề được ghép vào đầu chunk (*contextual chunk*) để đoạn văn tự đủ nghĩa.
 - **Tách từ tiếng Việt cho BM25**: âm tiết đơn + cặp âm tiết liền kề (bắt được từ ghép "huyết_áp" mà không cần bộ tách từ), thêm bản không dấu để người dùng gõ không dấu vẫn tìm được, và loại hư từ.
@@ -71,9 +73,10 @@ sequenceDiagram
 - **Trích dẫn**: kết quả tìm kiếm trả cho Claude dưới dạng khối `search_result` bật `citations`. Claude gắn trích dẫn vào câu trả lời, giao diện hiển thị thành chip `[n]` mở được đoạn gốc. Đây là cơ chế chống ảo giác ở mức API, không phụ thuộc vào việc prompt "nhớ" ghi nguồn.
 
 ### 4.1b Tra cứu web (`app/agent/web_search.py`)
-- **Vì sao**: kho nội bộ phải nạp tay và cũ dần. Công cụ `web_search` chạy phía máy chủ Claude cho phép lấy thông tin mới ngay lúc hỏi, không cần khoá API thứ hai.
-- **Chỉ trang uy tín**: `allowed_domains` giới hạn trong danh sách `WEB_SEARCH_DOMAINS`; API không trả kết quả ngoài danh sách.
-- **Thứ tự ưu tiên**: system prompt yêu cầu tra kho nội bộ trước, web chỉ bổ sung khi thiếu hoặc cần thông tin mới. Từ khoá không được chứa thông tin nhận dạng người dùng.
+- **Vai trò**: nguồn kiến thức y khoa duy nhất ở chế độ mặc định. Công cụ `web_search` chạy phía máy chủ Claude nên không cần khoá API thứ hai và không phải nạp tài liệu.
+- **Chỉ một trang**: `allowed_domains` giới hạn trong `WEB_SEARCH_DOMAINS`, mặc định `msdmanuals.com` (Cẩm nang MSD, có bản tiếng Việt). Từ khoá không được chứa thông tin nhận dạng người dùng.
+- **Khi không tìm thấy**: prompt yêu cầu nói rõ là chưa có trong nguồn, không trả lời bằng trí nhớ. Nội dung theo nước khác (ví dụ lịch tiêm chủng của Mỹ) phải được ghi chú.
+- **Khi bật kho tài liệu**: tra kho trước, web chỉ bổ sung.
 - **Trích dẫn**: khối `web_search_result_location` được gộp chung vào danh sách nguồn `[n]`, kèm link bài gốc.
 - **Kiểm soát chi phí**: tối đa `WEB_SEARCH_MAX_USES` lần tra mỗi câu hỏi; kết quả tìm được tính vào token đầu vào.
 - **Chịu lỗi**: tài khoản chưa bật tra web thì tự tắt công cụ và vẫn trả lời; trang nào chặn truy cập thì bỏ riêng trang đó.
