@@ -26,7 +26,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Streaming | Câu trả lời hiện dần từng chữ, kèm các bước agent đã thực hiện. |
 | Quản lý kho tri thức (chỉ quản trị viên) | Tải lên tài liệu `.md`, `.txt`, `.pdf`; thử truy xuất và so sánh 3 chế độ tìm kiếm. |
 | MCP server | Đưa các tool sức khoẻ ra theo chuẩn Model Context Protocol (dùng được trong Claude Desktop). |
-| Đánh giá | Bộ 51 câu hỏi có nhãn, đo Hit@k, Recall@k, MRR, nDCG@k cho 3 chế độ truy xuất. |
+| Đánh giá | Đo tìm kiếm trên 2.213 câu của bộ dữ liệu công khai ViMedAQA (kho 17.957 đoạn) và 51 câu tự soạn trên kho của ứng dụng; đo lớp an toàn trên 50 câu. |
 
 ## Kiến trúc
 
@@ -62,8 +62,9 @@ backend/
     main.py       FastAPI: các endpoint REST và SSE
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
+  scripts/eval_vimedaqa.py    đánh giá truy xuất trên bộ dữ liệu công khai ViMedAQA
   scripts/eval_answers.py     chấm câu trả lời (gọi Claude, tốn phí), kèm phiếu chấm tay phieu_cham.html
-  tests/                      62 test (dùng Claude giả lập, không tốn phí API)
+  tests/                      66 test (dùng Claude giả lập, không tốn phí API)
 frontend/src/                 React: LandingView (trang chủ), ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá
@@ -163,6 +164,18 @@ python -m scripts.eval_models --out ../docs/so_sanh_mo_hinh.md      # thêm embe
 ```
 
 Kết quả với embedding `hashing` (51 câu hỏi): xem [docs/eval_retrieval.md](docs/eval_retrieval.md).
+
+### Đo trên bộ dữ liệu công khai ViMedAQA
+
+[ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA) (Tran và cộng sự, [ACL 2024 SRW](https://aclanthology.org/2024.acl-srw.31/)) gồm câu hỏi y tế tiếng Việt, mỗi câu kèm đoạn văn làm căn cứ và đáp án. Chương trình tự tải dữ liệu vào `backend/storage/vimedaqa` (không đưa lên git vì trang tải không ghi giấy phép; chỉ dùng cho học tập). Bộ này chỉ dùng để đo, không nạp vào ứng dụng.
+
+```bash
+cd backend
+pip install pyarrow
+python -m scripts.eval_vimedaqa --no-models   # khoảng 2 phút
+```
+
+Muốn đo cả E5 và rerank thì cài thêm `onnxruntime "tokenizers<1" huggingface_hub` rồi bỏ `--no-models`. Kết quả: [docs/so_sanh_vimedaqa.md](docs/so_sanh_vimedaqa.md).
 
 ### Chấm câu trả lời (tốn phí Claude API)
 
