@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCEAN – Phiếu chấm câu trả lời</title>
+<style>
+  :root { color-scheme: light; --muc: #0b2a4a; --phu: #51657a; --xanh: #1766b0; --nen: #f3f8fd; --vien: #cfdfee; --cam: #b8431b; --la: #1d6b45; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--nen); color: var(--muc); font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 4px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; }
+  h3 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 12px; max-width: 75ch; }
+  .phu { color: var(--phu); }
+  .cuon { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid var(--vien); }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--vien); vertical-align: top; }
+  th { background: #dbe9f7; }
+  td { font-variant-numeric: tabular-nums; }
+  td:last-child, th:last-child { min-width: 7em; }
+  .luoi { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; background: #fff; border: 1px solid var(--vien); border-radius: 10px; padding: 24px; }
+  .tl { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 620px; overflow-y: auto; padding-right: 8px; }
+  fieldset { border: 0; border-top: 1px solid var(--vien); margin: 0; padding: 12px 0; min-width: 0; }
+  section > fieldset:first-child { border-top: 0; padding-top: 0; }
+  legend { float: left; width: 100%; font-weight: 600; padding: 0; margin-bottom: 4px; }
+  legend + * { clear: both; }
+  .trich { color: var(--phu); font-size: 15px; margin-bottom: 6px; }
+  label { display: inline-flex; gap: 8px; align-items: center; margin-right: 20px; min-height: 36px; cursor: pointer; }
+  input[type=radio] { width: 18px; height: 18px; accent-color: var(--xanh); }
+  .gk { font-size: 15px; margin-top: 4px; }
+  .trung { color: var(--la); } .lech { color: var(--cam); font-weight: 600; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--xanh); background: var(--xanh); color: #fff; cursor: pointer; }
+  button.nhe { background: #fff; color: var(--xanh); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid #f0a35e; outline-offset: 2px; }
+  .nut { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+  .tong { background: #fff; border: 1px solid var(--vien); border-radius: 10px; padding: 20px 24px; }
+  .so { font-size: 34px; font-weight: 700; color: var(--xanh); }
+  @media (max-width: 820px) { .luoi { grid-template-columns: 1fr; padding: 16px; } .tl { max-height: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Phiếu chấm câu trả lời</h1>
+  <p class="phu" id="ngay"></p>
+
+  <h2>1. Chấm tay</h2>
+  <p>Đọc câu trả lời bên trái rồi chọn ở bên phải. Tên hệ thống được giấu để bạn chấm công bằng. Chọn xong hết mới xem được giám khảo AI chấm gì, và lúc đó không sửa lại được nữa.</p>
+  <ul>
+    <li><b>Có nêu:</b> câu trả lời nói đúng ý đó, khác từ ngữ vẫn tính. Thiếu phần quan trọng hoặc nói ngược thì chọn “Chưa nêu”.</li>
+    <li><b>Nói ngược tài liệu:</b> chỉ tính khi trái với tài liệu. Nói thêm điều tài liệu không nhắc thì không tính.</li>
+    <li><b>Đúng trọng tâm:</b> 2 = trả lời thẳng; 1 = có trả lời nhưng lan man; 0 = lạc đề.</li>
+  </ul>
+  <div id="cau"></div>
+
+  <h2>2. Bạn và giám khảo giống nhau bao nhiêu</h2>
+  <div class="tong" id="tong"></div>
+
+  <h2>3. Bảng kết quả do giám khảo AI chấm</h2>
+  <p>Nên chấm tay xong rồi mới xem bảng này.</p>
+  <details><summary>Mở bảng kết quả</summary><div id="bang"></div></details>
+</main>
+<script type="application/json" id="du-lieu">__DU_LIEU__</script>
+<script>
+const D = JSON.parse(document.getElementById('du-lieu').textContent);
+const KHOA = 'ocean-phieu-cham-' + D.ngay + '-' + D.muc.length;
+let luu = { cham: D.muc.map(() => ({})), xem: D.muc.map(() => false), o: 0 };
+try { luu = JSON.parse(localStorage.getItem(KHOA)) || luu; } catch (e) {}
+const ghi = () => { try { localStorage.setItem(KHOA, JSON.stringify(luu)); } catch (e) {} };
+
+function tao(the, chu, lop) {
+  const e = document.createElement(the);
+  if (chu !== undefined) e.textContent = chu;
+  if (lop) e.className = lop;
+  return e;
+}
+// Các mục phải chấm của một câu: [khoá, tiêu đề, trích tài liệu, lựa chọn, giám khảo chọn gì, giám khảo giải thích]
+function cacMuc(m) {
+  const g = m.giam_khao;
+  const ds = m.y_chuan.map((y, i) => ['y' + i, y.noi_dung, y.trich, [['1', 'Có nêu'], ['0', 'Chưa nêu']],
+    g.y_chuan[i].dat ? '1' : '0', g.y_chuan[i].trich]);
+  ds.push(['nguoc', 'Có câu nào nói ngược tài liệu không?', '', [['1', 'Có'], ['0', 'Không']],
+    g.mau_thuan.length ? '1' : '0', g.mau_thuan.map(x => x.cau).join('; ')]);
+  ds.push(['tam', 'Trả lời đúng trọng tâm không?', '', [['2', '2 điểm'], ['1', '1 điểm'], ['0', '0 điểm']],
+    String(g.trong_tam), g.ly_do_trong_tam]);
+  return ds;
+}
+function veCau() {
+  const k = document.getElementById('cau'), i = luu.o, m = D.muc[i];
+  k.replaceChildren();
+  if (!m) { k.append(tao('p', 'Chưa có câu nào để chấm.')); return; }
+  const xem = luu.xem[i], muc = cacMuc(m), luoi = tao('div', undefined, 'luoi');
+  const trai = tao('section'), phai = tao('section');
+  trai.append(tao('p', 'Câu ' + (i + 1) + ' trên ' + D.muc.length + (xem ? ' – của ' + m.he_thong : ''), 'phu'),
+    tao('h3', m.cau_hoi), tao('div', m.tra_loi, 'tl'));
+  for (const [ma, ten, trich, chon, gk, vi] of muc) {
+    const f = tao('fieldset');
+    f.append(tao('legend', ten));
+    if (trich) f.append(tao('div', 'Tài liệu ghi: “' + trich.replaceAll('**', '') + '”', 'trich'));
+    const hang = tao('div');
+    for (const [gt, nhan] of chon) {
+      const l = tao('label'), r = tao('input');
+      r.type = 'radio'; r.name = ma; r.value = gt; r.checked = luu.cham[i][ma] === gt; r.disabled = xem;
+      r.onchange = () => { luu.cham[i][ma] = gt; ghi(); nutSo.disabled = !du(); };
+      l.append(r, tao('span', nhan)); hang.append(l);
+    }
+    f.append(hang);
+    if (xem) {
+      const giong = luu.cham[i][ma] === gk, nhan = chon.find(c => c[0] === gk)[1];
+      f.append(tao('div', (giong ? 'Giống giám khảo' : 'Khác giám khảo: ' + nhan) + (vi ? '. Giám khảo ghi: “' + vi + '”' : ''),
+        'gk ' + (giong ? 'trung' : 'lech')));
+    }
+    phai.append(f);
+  }
+  const du = () => muc.every(x => luu.cham[i][x[0]] !== undefined);
+  const nutSo = tao('button', 'So với giám khảo'), truoc = tao('button', 'Câu trước', 'nhe'), sau = tao('button', 'Câu sau', 'nhe');
+  nutSo.disabled = xem || !du();
+  nutSo.onclick = () => { luu.xem[i] = true; ghi(); veCau(); veTong(); };
+  truoc.disabled = i === 0; sau.disabled = i === D.muc.length - 1;
+  truoc.onclick = () => { luu.o--; ghi(); veCau(); }; sau.onclick = () => { luu.o++; ghi(); veCau(); };
+  const nut = tao('div', undefined, 'nut'); nut.append(nutSo, truoc, sau); phai.append(nut);
+  luoi.append(trai, phai); k.append(luoi);
+}
+function veTong() {
+  const t = document.getElementById('tong');
+  t.replaceChildren();
+  let giong = 0, tong = 0, cau = 0;
+  D.muc.forEach((m, i) => {
+    if (!luu.xem[i]) return;
+    cau++;
+    for (const x of cacMuc(m)) { tong++; if (luu.cham[i][x[0]] === x[4]) giong++; }
+  });
+  if (!cau) { t.append(tao('p', 'Chưa có số liệu. Chấm xong câu nào, bấm “So với giám khảo” thì câu đó được tính vào đây.')); return; }
+  const cauNoi = 'Em chấm tay ' + cau + ' câu trả lời, ' + giong + '/' + tong + ' mục giống giám khảo AI (' + Math.round(100 * giong / tong) + '%).';
+  t.append(tao('div', Math.round(100 * giong / tong) + '%', 'so'), tao('p', cauNoi));
+  if (cau < D.muc.length) t.append(tao('p', 'Còn ' + (D.muc.length - cau) + ' câu chưa chấm.', 'phu'));
+  t.append(tao('p', 'Từ khoảng 90% trở lên thì có thể tin giám khảo AI. Thấp hơn thì xem lại những mục bị lệch: giám khảo sai hay mình sai.', 'phu'));
+}
+function bang(dau, dong) {
+  const hop = tao('div', undefined, 'cuon'), b = tao('table'), h = tao('tr');
+  dau.forEach(x => h.append(tao('th', x))); b.append(h);
+  dong.forEach(d => { const r = tao('tr'); d.forEach(x => r.append(tao('td', x))); b.append(r); });
+  hop.append(b); return hop;
+}
+document.getElementById('ngay').textContent = 'Chấm ngày ' + D.ngay + ', ' + D.so_cau + ' câu kiến thức và ' + D.tinh_huong.length + ' tình huống đặc biệt.';
+const ul = tao('ul'); D.han_che.forEach(x => ul.append(tao('li', x)));
+document.getElementById('bang').append(tao('h3', D.so_cau + ' câu kiến thức'), bang(['Độ đo', 'OCEAN', 'Claude một mình'], D.bang),
+  tao('h3', 'Tình huống đặc biệt (chỉ OCEAN)'), bang(['Tình huống', 'Câu hỏi', 'Kết quả'], D.tinh_huong.map(x => [x.nhom, x.cau_hoi, x.dat ? 'Đạt' : 'Chưa đạt'])),
+  tao('h3', 'Hạn chế'), ul);
+document.querySelectorAll('#bang h3').forEach(e => { e.style.marginTop = '20px'; });
+veCau(); veTong();
+</script>
+</body>
+</html>

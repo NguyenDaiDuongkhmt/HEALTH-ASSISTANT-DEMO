@@ -61,7 +61,8 @@ backend/
     main.py       FastAPI: các endpoint REST và SSE
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
-  tests/                      33 test (dùng Claude giả lập, không tốn phí API)
+  scripts/eval_answers.py     chấm câu trả lời (gọi Claude, tốn phí), kèm phiếu chấm tay phieu_cham.html
+  tests/                      55 test (dùng Claude giả lập, không tốn phí API)
 frontend/src/                 React: LandingView (trang chủ), ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá
@@ -161,6 +162,17 @@ python -m scripts.eval_models --out ../docs/so_sanh_mo_hinh.md      # thêm embe
 ```
 
 Kết quả với embedding `hashing` (51 câu hỏi): xem [docs/eval_retrieval.md](docs/eval_retrieval.md).
+
+### Chấm câu trả lời (tốn phí Claude API)
+
+Trên Windows bấm đúp `cham-diem.bat`; hệ điều hành khác chạy lệnh dưới. Chương trình chấm thử 2 câu, báo số tiền đo được rồi mới hỏi có chạy tiếp không. Dừng giữa chừng thì lần sau chạy tiếp phần còn lại.
+
+```bash
+cd backend
+python -m scripts.eval_answers
+```
+
+Kết quả nằm trong `ket-qua-cham/`: `bao_cao.md` (bảng điểm và những chỗ bị trừ), `phieu_cham.html` (chấm tay 10 câu rồi so với giám khảo AI), `ket_qua.json` (toàn bộ dữ liệu). Bộ câu hỏi và ý chuẩn ở `data/eval/answer_questions.json`.
 
 ## MCP server
 
