@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     claude_max_tokens: int = 16000
     claude_enable_fallback: bool = True
     max_agent_steps: int = 8  # số vòng gọi tool tối đa trong một lượt hỏi
+    # Trả lời xong thì đối chiếu từng ý với tài liệu, có ý sai hoặc không có căn cứ thì viết lại một lần.
+    # Tốn thêm 1 lần gọi Claude mỗi câu có tra tài liệu, khoảng 3 lần trở lên nếu phải viết lại.
+    answer_check_enabled: bool = True
+    answer_check_model: str = ""  # để trống = dùng claude_model
 
     # --- Kho tài liệu nội bộ (RAG) ---
     # True: tra kho trước, web bổ sung. False: không dùng kho tài liệu và bảng thuốc soạn sẵn; kiến thức y khoa chỉ lấy từ trang web bên dưới.

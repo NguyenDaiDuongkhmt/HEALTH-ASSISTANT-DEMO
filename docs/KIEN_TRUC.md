@@ -38,7 +38,7 @@ flowchart TB
 ```
 
 ## 3. Luồng xử lý một lượt hỏi (per-turn cycle)
-Theo mô hình **Fetch → Prepare → Invoke → Upload** (bài Context Engineering):
+Theo mô hình **Fetch → Prepare → Invoke → Upload** (bài Context Engineering), thêm bước **Reflect** trước khi lưu (mục 4.6):
 
 ```mermaid
 sequenceDiagram
@@ -143,6 +143,17 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - **Email**: người dùng nhập email, nhận mã OTP 6 số (hết hạn sau 10 phút, sai tối đa 5 lần, gửi lại sau 60 giây, tối đa 10 mã mỗi 24 giờ cho một tài khoản; chỉ lưu SHA-256 của mã, log không ghi mã khi gửi thật). Chỉ email đã xác minh mới nhận nhắc lịch, tránh gửi thư tới địa chỉ của người khác.
 - **Bộ nhắc** (`ReminderService`): một tác vụ asyncio chạy cùng backend, mỗi phút một lần. Thuốc: tới giờ uống (trễ tối đa 30 phút) thì gom mọi thuốc cùng giờ của mọi hồ sơ trong tài khoản vào một email. Tái khám: 8:00 ngày hôm trước và 6:30 sáng ngày tái khám. Mỗi nhắc nhở có khoá riêng (ví dụ `med:<id>:<ngày>:<giờ>`) lưu trong `reminders_sent`, nên không gửi trùng kể cả khi khởi động lại; gửi lỗi thì chưa đánh dấu để phút sau thử lại. Giờ tính theo `TIMEZONE`.
 
+### 4.6 Tự kiểm tra câu trả lời (Reflection)
+Theo vòng Action → Reflection → Correction của bài Agentic AI, làm trong `verify.py` và `HealthAgent._reflect`:
+1. Trả lời xong, một lần gọi Claude riêng (structured output) tách câu trả lời thành từng ý và đối chiếu với các đoạn tài liệu trợ lý đã đọc: có căn cứ, ngoài tài liệu nhưng đã nói rõ, không thấy, hoặc trái tài liệu.
+2. Có ý không thấy hoặc trái tài liệu thì agent viết lại một lần, được tra thêm (tối đa 3 bước).
+3. Bản viết lại được đối chiếu lần nữa và chỉ thay bản đầu khi có ít ý sai hơn.
+
+- Người dùng đọc được bản đầu ngay, giao diện báo đang đối chiếu. Bấm Dừng lúc này thì bản đầu vẫn được lưu.
+- Bỏ qua khi không tra tài liệu, khi có cảnh báo cấp cứu (không bắt người dùng chờ), hoặc khi câu trả lời bị cắt hay bị từ chối. Bước này lỗi thì giữ bản đầu.
+- Ý lấy từ web chỉ có đoạn trích ngắn nên được tính là có căn cứ, trừ khi trái với một đoạn khác.
+- Bước này do Claude làm nên vẫn có thể sót, và chỉ xét việc khớp tài liệu chứ không khẳng định đúng về y khoa. Hiệu quả đo bằng `scripts/eval_answers.py`.
+
 ## 5. Đối chiếu với nội dung môn học
 
 | Buổi học | Áp dụng trong đồ án |
@@ -160,8 +171,8 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - **Truy xuất** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
 - **So sánh cấu hình** (`scripts/eval_compare.py`): 6 cấu hình BM25/vector/hybrid trên câu có dấu, không dấu và gõ sai chính tả; độ dài đoạn; có hoặc không ghép tiêu đề. Kết quả ở [so_sanh_cau_hinh.md](so_sanh_cau_hinh.md). Với vector hashing, BM25 có bản không dấu đang nhỉnh hơn hybrid.
 - **Embedding E5 và rerank** (`scripts/eval_models.py`): thử nghiệm riêng, chưa đưa vào ứng dụng. Với câu có dấu, hybrid + rerank tăng Hit@1 từ 45 lên 50/51; với câu không dấu thì giảm từ 41 xuống 36/51. Kết quả ở [so_sanh_mo_hinh.md](so_sanh_mo_hinh.md).
-- **Kiểm thử chức năng** (`tests/`, 55 test): RAG, tool, guardrail, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
-- **Chấm câu trả lời** (`scripts/eval_answers.py`, gọi Claude nên tốn phí): 12 câu kiến thức so OCEAN với cùng mô hình không có kho và công cụ, 8 tình huống đặc biệt (cấp cứu, ngoài phạm vi, riêng tư, ép kê đơn...). Một mô hình Claude khác làm giám khảo, không được cho biết câu trả lời của hệ thống nào, chấm đủ ý, mâu thuẫn với tài liệu, đúng trọng tâm và bám nguồn (faithfulness). Ý chuẩn trích nguyên văn từ kho nên có lợi cho OCEAN. Giám khảo được thử trước bằng 3 câu cố ý sai, và người chấm lại 10 câu trên `phieu_cham.html` để tính tỉ lệ giống nhau.
+- **Kiểm thử chức năng** (`tests/`, 62 test): RAG, tool, guardrail, tự kiểm tra câu trả lời, vòng lặp agent (dùng Claude giả lập kiểm tra lịch sử append-only, trích dẫn, ghi nhớ hồ sơ, cảnh báo, compaction, xử lý lỗi), API end-to-end, sổ khám bệnh, trích thông tin từ lời kể, xác minh email và giờ gửi nhắc lịch.
+- **Chấm câu trả lời** (`scripts/eval_answers.py`, gọi Claude nên tốn phí): 12 câu kiến thức so OCEAN với cùng mô hình không có kho và công cụ, 8 tình huống đặc biệt (cấp cứu, ngoài phạm vi, riêng tư, ép kê đơn...). Với OCEAN, câu trả lời trước và sau bước tự kiểm tra đều được chấm. Một mô hình Claude khác làm giám khảo, không được cho biết câu trả lời của hệ thống nào, chấm đủ ý, mâu thuẫn với tài liệu, đúng trọng tâm và bám nguồn (faithfulness). Ý chuẩn trích nguyên văn từ kho nên có lợi cho OCEAN. Giám khảo được thử trước bằng 3 câu cố ý sai, và người chấm lại 10 câu trên `phieu_cham.html` để tính tỉ lệ giống nhau.
 - **Hướng mở rộng**: người có chuyên môn y tế kiểm duyệt ý chuẩn; thêm câu hỏi do người dùng thật đặt; chạy nhiều lượt để biết điểm dao động bao nhiêu.
 
 ## 7. Gợi ý khung báo cáo (theo đồ án mẫu)

@@ -3,6 +3,7 @@
     Fetch   : nạp lịch sử phiên (bộ nhớ ngắn hạn) + hồ sơ sức khoẻ (bộ nhớ dài hạn)
     Prepare : guardrail đầu vào, ghép message mới (chỉ THÊM vào cuối, không sửa lịch sử)
     Invoke  : gọi Claude (streaming) -> nếu Claude gọi tool thì thực thi rồi gọi tiếp (ReAct loop)
+    Reflect : đối chiếu câu trả lời với tài liệu đã tra, có ý không có căn cứ thì viết lại một lần
     Upload  : lưu message mới vào phiên, lưu lịch sử hiển thị, kiểm tra ngưỡng tóm tắt
 
 Thiết kế ngữ cảnh (context engineering):
@@ -28,7 +29,7 @@ import anthropic
 
 from ..config import Settings
 from ..memory.store import MemoryStore, format_profile
-from . import web_search
+from . import verify, web_search
 from .guardrails import check_input
 from .prompts import COMPACTION_PROMPT, PROFILE_NOTE_TEMPLATE, SUMMARY_INTRO, system_prompt
 from .tools import ToolRegistry
@@ -36,6 +37,7 @@ from .tools import ToolRegistry
 log = logging.getLogger(__name__)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_REVISE_STEPS = 3  # số vòng gọi tool tối đa khi viết lại câu trả lời
 
 
 class AgentError(Exception):
@@ -98,6 +100,12 @@ class TurnState:
     tools: list[dict] = field(default_factory=list)
     alert: dict | None = None
     web_queries: dict[str, dict] = field(default_factory=dict)  # id lệnh tra web -> tham số
+    cut_short: bool = False  # bị từ chối, bị cắt do quá dài hoặc hết số bước
+    check: dict | None = None  # kết quả tự kiểm tra câu trả lời
+
+    @property
+    def answer(self) -> str:
+        return "".join(self.answer_parts).strip()
 
     def cite_web(self, citation: Any) -> int | None:
         info = web_search.citation_source(citation)
@@ -251,13 +259,32 @@ class HealthAgent:
             yield {"type": "error", "message": msg}
             return
 
-        # ---- Upload
-        answer = "".join(turn.answer_parts).strip()
+        # ---- Reflect, rồi Upload. Người dùng bấm Dừng lúc đang kiểm tra thì câu trả lời ban đầu vẫn được lưu.
+        check_usage = TurnUsage()
+        try:
+            if self._should_check(turn):
+                async for ev in self._reflect(history, new_messages, turn, usage, check_usage, user_id, question):
+                    yield ev
+        finally:
+            self._save_turn(session_id, question, new_messages, turn, usage, profile_hash)
+        yield {
+            "type": "done",
+            "session_id": session_id,
+            "answer": turn.answer,
+            "sources": turn.sources,
+            "check": turn.check,
+            "usage": usage.__dict__,
+            "check_usage": check_usage.__dict__,
+        }
+
+    def _save_turn(
+        self, session_id: str, question: str, new_messages: list[dict], turn: TurnState, usage: TurnUsage, profile_hash: str
+    ) -> None:
         web_search.drop_unfinished(new_messages)
         self.memory.append_events(session_id, new_messages)
         self.memory.add_turn(
-            session_id, question, answer,
-            {"sources": turn.sources, "tools": turn.tools, "alert": turn.alert},
+            session_id, question, turn.answer,
+            {"sources": turn.sources, "tools": turn.tools, "alert": turn.alert, "check": turn.check},
         )
         changes: dict[str, Any] = {
             "profile_hash": profile_hash if "save_user_profile" not in {t["name"] for t in turn.tools} else None,
@@ -267,19 +294,64 @@ class HealthAgent:
         if usage.last_context_tokens > self.settings.compaction_threshold_tokens:
             changes["needs_compaction"] = True
         self.memory.update_state(session_id, **changes)
-        yield {
-            "type": "done",
-            "session_id": session_id,
-            "answer": answer,
-            "sources": turn.sources,
-            "usage": usage.__dict__,
-        }
+
+    # ------------------------------------------------------------- reflection
+    def _should_check(self, turn: TurnState) -> bool:
+        """Chỉ kiểm tra khi có tài liệu để đối chiếu. Tình huống cấp cứu thì không để người dùng phải chờ thêm."""
+        used_sources = any(t["name"] in verify.SOURCE_TOOLS and not t["is_error"] for t in turn.tools)
+        return bool(self.settings.answer_check_enabled and used_sources and turn.answer
+                    and not turn.cut_short and not turn.alert)
+
+    async def _reflect(
+        self, history: list[dict], new_messages: list[dict], turn: TurnState, usage: TurnUsage,
+        check_usage: TurnUsage, user_id: str, question: str,
+    ) -> AsyncIterator[dict]:
+        """Action -> Reflection -> Correction: bản viết lại chỉ được dùng khi có ít ý sai hơn bản đầu."""
+
+        async def check() -> list[dict] | None:
+            passages = verify.passages_of(history + new_messages, turn.sources)
+            return await verify.check_answer(
+                self.client, self.settings, question, turn.answer, turn.sources, passages, check_usage)
+
+        yield {"type": "checking", "answer": turn.answer, "sources": turn.sources, "usage": dict(usage.__dict__)}
+        claims = await check()
+        if not claims:
+            return
+        turn.check = {"claims": claims, "revised": False, "fixed": []}
+        problems = verify.problems_in(claims)
+        if not problems:
+            return
+
+        yield {"type": "status", "message": f"Đang sửa lại {len(problems)} ý chưa khớp với tài liệu…"}
+        draft = (turn.answer_parts, turn.sources, len(new_messages))
+        turn.answer_parts, turn.sources = [], []
+        accepted = False
+        try:
+            new_messages.append({"role": "user", "content": [{"type": "text", "text": verify.revise_note(problems)}]})
+            async for ev in self._agent_loop(history, new_messages, turn, usage, user_id, MAX_REVISE_STEPS):
+                if ev["type"] == "tool_start":
+                    turn.answer_parts, turn.sources = [], []  # bỏ câu dẫn trước khi tra thêm
+                if ev["type"] not in ("text", "sources"):
+                    yield ev
+            if turn.answer and not turn.cut_short:
+                yield {"type": "status", "message": "Đang đối chiếu lại bản đã sửa…"}
+                again = await check()
+                if again and len(verify.problems_in(again)) < len(problems):
+                    turn.check = {"claims": again, "revised": True, "fixed": problems}
+                    accepted = True
+        except Exception:  # viết lại không được thì người dùng vẫn có câu trả lời ban đầu
+            log.exception("Không viết lại được câu trả lời, giữ bản đầu")
+        finally:
+            if not accepted:
+                turn.answer_parts, turn.sources = draft[:2]
+                del new_messages[draft[2]:]
 
     async def _agent_loop(
-        self, history: list[dict], new_messages: list[dict], turn: TurnState, usage: TurnUsage, user_id: str
+        self, history: list[dict], new_messages: list[dict], turn: TurnState, usage: TurnUsage, user_id: str,
+        max_steps: int | None = None,
     ) -> AsyncIterator[dict]:
         stripped = False
-        for _step in range(self.settings.max_agent_steps):
+        for _step in range(max_steps or self.settings.max_agent_steps):
             messages = history + new_messages
             if stripped:
                 messages = _strip_thinking(messages)
@@ -306,6 +378,7 @@ class HealthAgent:
                 msg = ("\n\nXin lỗi, tôi không thể hỗ trợ yêu cầu này. Nếu bạn đang gặp vấn đề sức khoẻ khẩn cấp, "
                        "hãy gọi 115 hoặc đến cơ sở y tế gần nhất.")
                 turn.answer_parts.append(msg)
+                turn.cut_short = True
                 yield {"type": "text", "delta": msg}
                 return
 
@@ -316,6 +389,7 @@ class HealthAgent:
                 if final.stop_reason == "max_tokens":
                     note = "\n\n_(Câu trả lời bị cắt do quá dài - bạn có thể hỏi tiếp để xem phần còn lại.)_"
                     turn.answer_parts.append(note)
+                    turn.cut_short = True
                     yield {"type": "text", "delta": note}
                 return
             if final.stop_reason == "max_tokens":
@@ -347,6 +421,7 @@ class HealthAgent:
 
         msg = "\n\n_(Đã đạt giới hạn số bước xử lý cho câu hỏi này.)_"
         turn.answer_parts.append(msg)
+        turn.cut_short = True
         yield {"type": "text", "delta": msg}
 
     async def _stream_once(self, messages: list[dict], turn: TurnState) -> AsyncIterator[dict]:

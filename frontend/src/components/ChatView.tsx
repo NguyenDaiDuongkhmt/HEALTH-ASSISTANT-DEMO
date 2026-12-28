@@ -79,8 +79,11 @@ export default function ChatView({ patient, sessionId, onSessionChange, onTurnFi
       case 'sources':
         update((m) => ({ ...m, sources: ev.sources }))
         break
+      case 'checking':
+        update((m) => ({ ...m, checking: true, status: 'Đang đối chiếu câu trả lời với tài liệu…' }))
+        break
       case 'done':
-        update((m) => ({ ...m, answer: ev.answer, sources: ev.sources, streaming: false }))
+        update((m) => ({ ...m, answer: ev.answer, sources: ev.sources, check: ev.check, streaming: false }))
         break
       case 'error':
         update((m) => ({ ...m, error: ev.message, streaming: false }))

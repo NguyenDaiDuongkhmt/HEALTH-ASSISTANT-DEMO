@@ -376,6 +376,62 @@ main {
   color: var(--danger);
 }
 
+/* tự kiểm tra câu trả lời */
+.check {
+  margin-top: 10px;
+}
+.check .tools-toggle {
+  text-align: left;
+}
+.check .tools-toggle.warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.check-body {
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+.check-body ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.check-body li {
+  display: grid;
+  grid-template-columns: 13.5em 1fr;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.check-body p {
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+.check-body small {
+  display: block;
+  color: var(--muted);
+}
+.verdict {
+  font-weight: 600;
+  color: var(--muted);
+}
+.verdict.supported {
+  color: var(--brand-ink);
+}
+.verdict.not_found,
+.verdict.contradicted {
+  color: var(--danger);
+}
+@media (max-width: 640px) {
+  .check-body li {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* sources */
 .sources {
   margin-top: 10px;

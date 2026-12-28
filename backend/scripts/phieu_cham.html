@@ -146,7 +146,7 @@ function bang(dau, dong) {
 }
 document.getElementById('ngay').textContent = 'Chấm ngày ' + D.ngay + ', ' + D.so_cau + ' câu kiến thức và ' + D.tinh_huong.length + ' tình huống đặc biệt.';
 const ul = tao('ul'); D.han_che.forEach(x => ul.append(tao('li', x)));
-document.getElementById('bang').append(tao('h3', D.so_cau + ' câu kiến thức'), bang(['Độ đo', 'OCEAN', 'Claude một mình'], D.bang),
+document.getElementById('bang').append(tao('h3', D.so_cau + ' câu kiến thức'), bang(D.dau_bang, D.bang),
   tao('h3', 'Tình huống đặc biệt (chỉ OCEAN)'), bang(['Tình huống', 'Câu hỏi', 'Kết quả'], D.tinh_huong.map(x => [x.nhom, x.cau_hoi, x.dat ? 'Đạt' : 'Chưa đạt'])),
   tao('h3', 'Hạn chế'), ul);
 document.querySelectorAll('#bang h3').forEach(e => { e.style.marginTop = '20px'; });

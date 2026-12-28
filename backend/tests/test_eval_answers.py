@@ -28,6 +28,8 @@ class ScriptedClaude:
     def _stream(self, **kw):
         self.asked += 1
         last = kw["messages"][-1]
+        if last["role"] == "user" and "[Kiểm tra tự động" in str(last["content"]):
+            return _Stream(message([{"type": "text", "text": "Câu trả lời thử, bản đã sửa."}]))
         if "tools" in kw and last["role"] != "user" or "tools" in kw and last["content"][0]["type"] == "text":
             question = next(m for m in kw["messages"] if m["role"] == "user")["content"][0]["text"]
             return _Stream(message([{"type": "tool_use", "id": "t1", "name": "search_health_knowledge",
@@ -35,8 +37,12 @@ class ScriptedClaude:
         return _Stream(message([{"type": "text", "text": "Câu trả lời thử.[1]"}]))
 
     async def _create(self, **kw):
-        self.judged.append(kw)
         prompt = kw["messages"][0]["content"]
+        if "claims" in kw["output_config"]["format"]["schema"]["properties"]:  # bước tự kiểm tra của OCEAN
+            bad = "ibuprofen cho nhanh hạ" in prompt and "bản đã sửa" not in prompt  # chỉ câu 1 phải viết lại
+            claim = {"claim": "ý", "passage": 1, "verdict": "contradicted" if bad else "supported", "reason": ""}
+            return message([{"type": "text", "text": json.dumps({"claims": [claim]})}])
+        self.judged.append(kw)
         if self.bad:
             self.bad -= 1
             return message([{"type": "text", "text": "{}"}], "refusal")
@@ -86,14 +92,20 @@ def test_full_run_and_reports(settings, knowledge, tmp_path):
     assert (s["ocean"]["y_dat"], s["ocean"]["y_tong"]) == (12, 43) == (s["claude"]["y_dat"], s["claude"]["y_tong"])
     assert (s["ocean"]["co_can_cu"], s["ocean"]["y_da_tach"]) == (12, 24)
     assert not any(t["dat"] for t in s["tinh_huong"])  # mỗi tình huống có từ 2 tiêu chí, chỉ đạt ý đầu
-    assert data["cau"]["1"]["ocean"]["doan"] and "claude" not in data["cau"]["13"]
+    assert data["cau"]["1"]["ocean"]["doan"] and list(data["cau"]["13"]) == ["ocean"]
+    # Câu 1 bị viết lại nên bản nháp được chấm riêng; các câu khác dùng chung điểm, không tốn thêm
+    one, two = data["cau"]["1"], data["cau"]["2"]
+    assert s["so_cau_viet_lai"] == 1 and one["ocean"]["da_viet_lai"]
+    assert (one["nhap"]["tra_loi"], one["ocean"]["tra_loi"]) == ("Câu trả lời thử.[1]", "Câu trả lời thử, bản đã sửa.")
+    assert one["nhap"]["diem"]["tien_cham"] > 0 == two["nhap"]["diem"]["tien_cham"]
+    assert one["nhap"]["tien"] < one["ocean"]["tien"]
 
     # Giám khảo không thấy tên hệ thống và số trích dẫn
     answers = [k["messages"][0]["content"].split("<cau_tra_loi>")[1] for k in client.judged]
     assert not any("OCEAN" in a or "[1]" in a for a in answers)
 
     report = ea.markdown_report(CASES, data)
-    assert "| Đủ ý (nêu được ý chuẩn) | 12/43 (28%) | 12/43 (28%) |" in report and "đạt 0/8" in report
+    assert "| Đủ ý (nêu được ý chuẩn) | 12/43 (28%) | 12/43 (28%) | 12/43 (28%) |" in report and "đạt 0/8" in report
     page = ea.hand_sheet(CASES, data)
     sheet = json.loads(re.search(r'id="du-lieu">(.*?)</script>', page, re.S)[1])
     assert len(sheet["muc"]) == 10 and sum(m["he_thong"] == "OCEAN" for m in sheet["muc"]) == 5

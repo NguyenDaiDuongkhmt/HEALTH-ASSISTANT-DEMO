@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Alert, Source, ToolRecord } from '../api'
+import type { Alert, AnswerCheck, CheckedClaim, Source, ToolRecord } from '../api'
 import WhaleMark from './WhaleMark'
 
 export const TOOL_LABELS: Record<string, string> = {
@@ -27,6 +27,8 @@ export interface UIMessage {
   sources: Source[]
   tools: UITool[]
   alert: Alert | null
+  check?: AnswerCheck | null
+  checking?: boolean // đã trả lời xong, đang tự đối chiếu với tài liệu
   status?: string
   error?: string
   streaming?: boolean
@@ -49,6 +51,57 @@ export function AlertBanner({ alert }: { alert: Alert }) {
           </a>
         )}
       </div>
+    </div>
+  )
+}
+
+const VERDICTS: Record<CheckedClaim['verdict'], string> = {
+  supported: 'Có trong tài liệu',
+  stated_outside: 'Ngoài tài liệu, đã nói rõ',
+  not_found: 'Không thấy trong tài liệu',
+  contradicted: 'Trái với tài liệu',
+}
+
+function ClaimList({ claims }: { claims: CheckedClaim[] }) {
+  return (
+    <ul>
+      {claims.map((c, i) => (
+        <li key={i}>
+          <span className={`verdict ${c.verdict}`}>{VERDICTS[c.verdict]}</span>
+          <span>
+            {c.claim}
+            {c.source && <small> {c.source}</small>}
+            {c.reason && <small> {c.reason}</small>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function CheckResult({ check }: { check: AnswerCheck }) {
+  const [open, setOpen] = useState(false)
+  const supported = check.claims.filter((c) => c.verdict === 'supported').length
+  const problems = check.claims.filter((c) => c.verdict === 'not_found' || c.verdict === 'contradicted').length
+  return (
+    <div className="check">
+      <button className={`tools-toggle ${problems ? 'warn' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        Đã đối chiếu: {supported}/{check.claims.length} ý có trong tài liệu
+        {check.revised && <>, đã sửa {check.fixed.length} ý</>}
+        <span className="chev">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="check-body">
+          <ClaimList claims={check.claims} />
+          {check.revised && (
+            <>
+              <p>Bản đầu có {check.fixed.length} ý chưa khớp nên OCEAN đã viết lại:</p>
+              <ClaimList claims={check.fixed} />
+            </>
+          )}
+          <small>Bước này do AI làm, chỉ xem câu trả lời có khớp tài liệu không và vẫn có thể sót.</small>
+        </div>
+      )}
     </div>
   )
 }
@@ -87,7 +140,7 @@ export function MessageView({ msg }: { msg: UIMessage }) {
             </div>
           )}
 
-          {msg.answer ? (
+          {msg.answer && (
             <div className="markdown">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
@@ -115,20 +168,20 @@ export function MessageView({ msg }: { msg: UIMessage }) {
               >
                 {withCitationLinks(msg.answer, msg.sources.length)}
               </ReactMarkdown>
-              {msg.streaming && <span className="caret" />}
+              {msg.streaming && !msg.checking && <span className="caret" />}
             </div>
-          ) : (
-            msg.streaming && (
-              <div className="status">
-                <span className="dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                {msg.status ?? 'Đang suy nghĩ…'}
-              </div>
-            )
           )}
+          {msg.streaming && (!msg.answer || msg.checking) && (
+            <div className="status" role="status">
+              <span className="dots">
+                <i />
+                <i />
+                <i />
+              </span>
+              {msg.status ?? 'Đang suy nghĩ…'}
+            </div>
+          )}
+          {!msg.streaming && !!msg.check?.claims.length && <CheckResult check={msg.check} />}
 
           {msg.error && <div className="error">{msg.error}</div>}
 

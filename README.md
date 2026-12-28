@@ -15,6 +15,7 @@ Trợ lý AI trả lời câu hỏi sức khoẻ phổ thông bằng tiếng Vi�
 | Hỏi đáp có trích dẫn (RAG) | Tìm kiếm hybrid (vector + BM25) trên kho tài liệu `data/knowledge`. Claude trích dẫn đoạn đã dùng, giao diện hiện chip `[1]` để mở xem nguồn. Đặt `KNOWLEDGE_BASE_ENABLED=false` để tắt kho và chỉ tra web. |
 | Tra cứu web y khoa | Khi kho tài liệu không đủ, trợ lý tự tra Cẩm nang MSD (`msdmanuals.com`) và dẫn link bài gốc. Phí 10 USD cho 1.000 lần tra cộng token. Đổi trang bằng `WEB_SEARCH_DOMAINS` trong `backend/.env`. |
 | Agent dùng công cụ | Claude tự quyết định gọi 7 tool: tra kho tài liệu, tra bảng thuốc, tính BMI, ước tính nhu cầu năng lượng, phân loại mức khẩn cấp triệu chứng, ghi nhớ hồ sơ, đọc sổ khám bệnh; cộng công cụ tra web. |
+| Tự kiểm tra câu trả lời | Trả lời xong, Claude đối chiếu từng ý với đoạn tài liệu đã tra; ý trái hoặc không có trong tài liệu thì viết lại một lần, chỉ dùng bản mới khi nó ít ý sai hơn. Giao diện cho xem từng ý. Chậm và tốn phí hơn; tắt bằng `ANSWER_CHECK_ENABLED=false`. |
 | Guardrail an toàn | Bộ luật phát hiện dấu hiệu cấp cứu (đột quỵ, đau ngực, phản vệ...) và ý nghĩ tự hại, chạy trước khi gọi LLM, hiện cảnh báo và nút gọi 115. |
 | Bộ nhớ ngắn hạn | Lịch sử từng phiên trò chuyện (SQLite), tự tóm tắt khi ngữ cảnh quá dài. |
 | Nhiều hồ sơ | Một tài khoản tạo nhiều hồ sơ (bản thân, con, bố mẹ...). Tạo hồ sơ bằng các câu hỏi từng bước (giới tính, ngày sinh, mang thai, hút thuốc, tăng huyết áp, tiểu đường, dị ứng, thuốc đang dùng); câu hỏi thay đổi theo tuổi và giới tính. Mỗi hồ sơ có lịch sử trò chuyện riêng. |
@@ -53,7 +54,7 @@ Chi tiết thiết kế (luồng xử lý mỗi lượt, context engineering, b�
 ```
 backend/
   app/
-    agent/        orchestrator.py (vòng lặp agent), tools.py, guardrails.py, prompts.py, drug_db.py
+    agent/        orchestrator.py (vòng lặp agent), tools.py, verify.py (tự kiểm tra câu trả lời), guardrails.py, prompts.py, drug_db.py
     rag/          text.py (tách từ tiếng Việt, chia đoạn), embeddings.py, store.py (Qdrant + BM25 + RRF), ingest.py
     memory/       store.py (phiên, lịch sử, hồ sơ sức khoẻ, sổ khám bệnh, SQLite)
     care.py       kiểm tra dữ liệu lần khám, trích thông tin từ lời kể bằng Claude (structured outputs)
@@ -62,7 +63,7 @@ backend/
     mcp_server.py MCP server
   scripts/eval_retrieval.py   đánh giá truy xuất
   scripts/eval_answers.py     chấm câu trả lời (gọi Claude, tốn phí), kèm phiếu chấm tay phieu_cham.html
-  tests/                      55 test (dùng Claude giả lập, không tốn phí API)
+  tests/                      62 test (dùng Claude giả lập, không tốn phí API)
 frontend/src/                 React: LandingView (trang chủ), ChatView, CareView, VisitEditor, EmailSetup, VoiceButton, ProfileView, KnowledgeView
 data/knowledge/               20 tài liệu sức khoẻ mẫu (markdown, có front-matter nguồn)
 data/eval/                    bộ câu hỏi đánh giá

@@ -25,12 +25,27 @@ export interface Alert {
   matched: string[]
 }
 
+// Kết quả bước tự kiểm tra: từng ý trong câu trả lời có khớp với tài liệu không
+export interface CheckedClaim {
+  claim: string
+  verdict: 'supported' | 'stated_outside' | 'not_found' | 'contradicted'
+  reason: string
+  source: string
+}
+
+export interface AnswerCheck {
+  claims: CheckedClaim[]
+  revised: boolean
+  fixed: CheckedClaim[] // các ý sai của bản đầu, đã được sửa
+}
+
 export interface Turn {
   question: string
   answer: string
   sources: Source[]
   tools: ToolRecord[]
   alert: Alert | null
+  check?: AnswerCheck | null // tin nhắn cũ không có
 }
 
 export type Relation = 'self' | 'child' | 'parent' | 'spouse' | 'grandparent' | 'sibling' | 'other'
@@ -105,7 +120,15 @@ export type ChatEvent =
   | { type: 'tool_start'; id: string; name: string }
   | ({ type: 'tool_end'; id: string; retrieved: { title: string; section: string; score: number }[] } & ToolRecord)
   | { type: 'sources'; sources: Source[] }
-  | { type: 'done'; session_id: string; answer: string; sources: Source[]; usage: Record<string, number> }
+  | { type: 'checking'; answer: string; sources: Source[] }
+  | {
+      type: 'done'
+      session_id: string
+      answer: string
+      sources: Source[]
+      check: AnswerCheck | null
+      usage: Record<string, number>
+    }
   | { type: 'error'; message: string }
 
 // ---------------------------------------------------------------- đăng nhập

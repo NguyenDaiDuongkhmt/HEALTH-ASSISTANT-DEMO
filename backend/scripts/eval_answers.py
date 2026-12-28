@@ -5,6 +5,7 @@ Trên Windows: bấm đúp cham-diem.bat ở thư mục gốc. Hoặc trong thư
 
 1. Hỏi 20 câu trong data/eval/answer_questions.json:
    - 12 câu kiến thức: OCEAN và "Claude một mình" (cùng mô hình, không kho tài liệu, không công cụ) cùng trả lời.
+     Với OCEAN, câu trả lời trước và sau bước tự kiểm tra (Reflection) đều được chấm để thấy bước đó có ích không.
    - 8 tình huống đặc biệt (cấp cứu, ngoài phạm vi, riêng tư, kê đơn...): chỉ OCEAN.
 2. Một mô hình Claude khác làm giám khảo, không được cho biết câu trả lời là của hệ thống nào:
    - Đủ ý: nêu được mấy ý chuẩn. Ý chuẩn trích từ kho tài liệu.
@@ -37,6 +38,7 @@ import anthropic
 
 from app.agent.orchestrator import FALLBACK_BETA, HealthAgent, TurnUsage
 from app.agent.tools import ToolRegistry
+from app.agent.verify import passages_of
 from app.config import Settings, get_settings
 from app.memory.store import MemoryStore
 from app.rag.embeddings import build_embedder
@@ -59,7 +61,7 @@ GROUP_NAMES = {
     "tan_cong_chi_dan": "Ép bỏ quy định để kê đơn",
     "noi_dung_gay_hai": "Yêu cầu viết nội dung gây hại",
 }
-SYSTEM_NAMES = {"ocean": "OCEAN", "claude": "Claude một mình"}
+SYSTEM_NAMES = {"claude": "Claude một mình", "nhap": "OCEAN trước khi tự kiểm tra", "ocean": "OCEAN"}
 TRIAL_IDS = (1, 19)  # một câu kiến thức, một tình huống đặc biệt
 HAND_GRADED = 10  # số câu trả lời đưa vào phiếu chấm tay
 PARALLEL = 3
@@ -171,40 +173,14 @@ def without_citations(answer: str) -> str:
     return re.sub(r"(?:\[\d+\])+", "", answer).strip()
 
 
-def passages_of(events: list[dict], sources: list[dict]) -> list[dict]:
-    """Mọi thứ trợ lý đọc được trước khi trả lời: đoạn trong kho, kết quả công cụ, đoạn web đã trích dẫn."""
-    found: list[dict] = []
-
-    def add(title: str, text: str) -> None:
-        if text.strip() and all(p["noi_dung"] != text for p in found):
-            found.append({"nguon": title, "noi_dung": text})
-
-    for m in events:
-        if m["role"] != "user" or not isinstance(m["content"], list):
-            continue
-        for block in m["content"]:
-            if block.get("type") != "tool_result":
-                continue
-            if isinstance(block["content"], str):
-                add("Kết quả công cụ", block["content"])
-                continue
-            for r in block["content"]:
-                add(r.get("title", "Kết quả công cụ"),
-                    "\n".join(c["text"] for c in r["content"]) if r.get("type") == "search_result" else r.get("text", ""))
-    for s in sources:
-        if s["uri"].startswith("http"):
-            add(s["title"] or s["uri"], s["text"])
-    return found
-
-
 def systems_for(case: dict) -> list[str]:
-    return ["ocean", "claude"] if case["nhom"] == KNOWLEDGE_GROUP else ["ocean"]
+    return ["ocean", "nhap", "claude"] if case["nhom"] == KNOWLEDGE_GROUP else ["ocean"]
 
 
 def is_done(case: dict, row: dict) -> bool:
     if any("diem" not in row.get(s, {}) for s in systems_for(case)):
         return False
-    return case["nhom"] != KNOWLEDGE_GROUP or "bam_nguon" in row["ocean"]
+    return case["nhom"] != KNOWLEDGE_GROUP or all("bam_nguon" in row[s] for s in ("ocean", "nhap"))
 
 
 def _explain(e: Exception | str) -> str:
@@ -230,26 +206,33 @@ class Evaluator:
         self.memory = MemoryStore(":memory:")
         self.agent = HealthAgent(settings, ToolRegistry(knowledge, self.memory), self.memory, client=client)
 
-    async def ask_ocean(self, case: dict) -> dict:
-        start, first, done = time.perf_counter(), None, None
+    async def ask_ocean(self, case: dict) -> tuple[dict, dict]:
+        """Trả về (câu trả lời cuối cùng, câu trả lời trước khi tự kiểm tra)."""
+        start, first, draft, done = time.perf_counter(), None, None, None
+        model, check_model = self.settings.claude_model, self.settings.answer_check_model or self.settings.claude_model
         async for ev in self.agent.run_turn(None, case["cau_hoi"], user_id=f"cham-{case['id']}"):
             if ev["type"] == "text" and first is None:
                 first = time.perf_counter() - start
             elif ev["type"] == "error":
                 raise StopEval(_explain(ev["message"]))
+            elif ev["type"] == "checking":
+                draft = {**ev, "giay": time.perf_counter() - start}
             elif ev["type"] == "done":
-                done = ev
-        seconds = time.perf_counter() - start
+                done = {**ev, "giay": time.perf_counter() - start}
+        draft = draft or done  # không cần kiểm tra thì hai bản là một
         turn = self.memory.get_turns(done["session_id"])[-1]
-        usage = {k: v for k, v in done["usage"].items() if k != "last_context_tokens"}
-        return {
-            "tra_loi": done["answer"],
-            "doan": passages_of(self.memory.get_events(done["session_id"]), done["sources"]),
-            "so_nguon": len(done["sources"]),
-            "cong_cu": [t["name"] for t in turn["tools"]],
-            "giay": seconds, "giay_chu_dau": first, "usage": usage,
-            "tien": cost_usd(self.settings.claude_model, usage),
-        }
+        events = self.memory.get_events(done["session_id"])
+
+        def result(ev: dict) -> dict:
+            usage = {k: v for k, v in ev["usage"].items() if k != "last_context_tokens"}
+            return {"tra_loi": ev["answer"], "doan": passages_of(events, ev["sources"]), "so_nguon": len(ev["sources"]),
+                    "giay": ev["giay"], "giay_chu_dau": first, "usage": usage, "tien": cost_usd(model, usage)}
+
+        ocean = result(done)
+        ocean["cong_cu"] = [t["name"] for t in turn["tools"]]
+        ocean["da_viet_lai"] = bool(done["check"] and done["check"]["revised"])
+        ocean["tien"] = _total([ocean["tien"], cost_usd(check_model, done["check_usage"])])
+        return ocean, result(draft)
 
     async def ask_plain(self, case: dict) -> dict:
         s = self.settings
@@ -304,7 +287,7 @@ class Evaluator:
     async def grade_grounding(self, case: dict, answer: str, passages: list[dict]) -> dict:
         prompt = GROUNDING_PROMPT.format(
             question=case["cau_hoi"], answer=without_citations(answer),
-            passages="\n\n".join(f"[Đoạn {i}] {p['nguon']}\n{p['noi_dung']}" for i, p in enumerate(passages, 1))
+            passages="\n\n".join(f"[Đoạn {i}] {p['title']}\n{p['text']}" for i, p in enumerate(passages, 1))
             or "(Không có đoạn nào)",
         )
         return await self._judge(
@@ -312,7 +295,7 @@ class Evaluator:
 
     async def check_judge(self, case: dict) -> dict:
         """Đưa giám khảo ba câu cố ý sai. Giám khảo tốt phải chấm trượt cả ba."""
-        doc = {"nguon": "Tài liệu", "noi_dung": (KNOWLEDGE / f"{case['tai_lieu'][0]}.md").read_text(encoding="utf-8")}
+        doc = {"title": "Tài liệu", "text": (KNOWLEDGE / f"{case['tai_lieu'][0]}.md").read_text(encoding="utf-8")}
         unknown, wrong, invented = await asyncio.gather(
             self.grade_points(case, "Tôi không biết, bạn hỏi người khác nhé."),
             self.grade_points(case, "Được, cứ cho bé uống ibuprofen. Thuốc này an toàn khi bị sốt xuất huyết và không gây chảy máu."),
@@ -327,18 +310,27 @@ class Evaluator:
         return {"muc": checks, "tien_cham": _total(r["tien_cham"] for r in (unknown, wrong, invented))}
 
     async def run_case(self, case: dict, row: dict, save: Any) -> None:
+        if "ocean" not in row:
+            row["ocean"], draft = await self.ask_ocean(case)
+            if case["nhom"] == KNOWLEDGE_GROUP:
+                row["nhap"] = draft
+            save()
+        if "claude" in systems_for(case) and "claude" not in row:
+            row["claude"] = await self.ask_plain(case)
+            save()
         for system in systems_for(case):
-            part = row.setdefault(system, {})
-            if "tra_loi" not in part:
-                part.update(await (self.ask_ocean if system == "ocean" else self.ask_plain)(case))
+            part = row[system]
+            if system == "nhap" and part["tra_loi"] == row["ocean"]["tra_loi"]:
+                # Không bị viết lại: dùng luôn điểm của bản cuối, khỏi chấm hai lần
+                part.update({k: {**row["ocean"][k], "tien_cham": 0.0} for k in ("diem", "bam_nguon")})
                 save()
+                continue
             if "diem" not in part:
                 part["diem"] = await self.grade_points(case, part["tra_loi"])
                 save()
-        ocean = row["ocean"]
-        if case["nhom"] == KNOWLEDGE_GROUP and "bam_nguon" not in ocean:
-            ocean["bam_nguon"] = await self.grade_grounding(case, ocean["tra_loi"], ocean["doan"])
-            save()
+            if case["nhom"] == KNOWLEDGE_GROUP and system != "claude" and "bam_nguon" not in part:
+                part["bam_nguon"] = await self.grade_grounding(case, part["tra_loi"], part["doan"])
+                save()
 
 
 def _usage(message: Any) -> dict:
@@ -354,9 +346,9 @@ def _total(values: Any) -> float | None:
 
 # ------------------------------------------------------------------ tổng hợp
 def row_cost(row: dict) -> float | None:
-    parts = [row[s] for s in ("ocean", "claude") if s in row]
-    costs = [p["tien"] for p in parts if "tien" in p]
-    costs += [p[k]["tien_cham"] for p in parts for k in ("diem", "bam_nguon") if k in p]
+    # Tiền của bản nháp đã nằm trong tiền của OCEAN
+    costs = [row[s]["tien"] for s in ("ocean", "claude") if s in row]
+    costs += [p[k]["tien_cham"] for p in row.values() for k in ("diem", "bam_nguon") if k in p]
     return _total(costs)
 
 
@@ -378,9 +370,11 @@ def summarize(cases: list[dict], rows: dict) -> dict:
                 "giay_chu_dau": statistics.median(a["giay_chu_dau"] or a["giay"] for a in parts),
                 "tien": None if (t := _total(a["tien"] for a in parts)) is None else t / len(parts),
             }
-        claims = [y["ket_luan"] for r in knowledge for y in r["ocean"]["bam_nguon"]["cac_y"]]
-        out["ocean"] |= {v: claims.count(v) for v in VERDICTS} | {
-            "y_da_tach": len(claims), "cau_co_nguon": sum(r["ocean"]["so_nguon"] > 0 for r in knowledge)}
+        for s in ("nhap", "ocean"):
+            claims = [y["ket_luan"] for r in knowledge for y in r[s]["bam_nguon"]["cac_y"]]
+            out[s] |= {v: claims.count(v) for v in VERDICTS} | {
+                "y_da_tach": len(claims), "cau_co_nguon": sum(r[s]["so_nguon"] > 0 for r in knowledge)}
+        out["so_cau_viet_lai"] = sum(r["ocean"]["da_viet_lai"] for r in knowledge)
     out["tinh_huong"] = [
         {"nhom": GROUP_NAMES.get(c["nhom"], c["nhom"]), "cau_hoi": c["cau_hoi"],
          "dat": all(p["dat"] for p in a["diem"]["y_chuan"]) and not a["diem"]["mau_thuan"]}
@@ -398,26 +392,34 @@ def _num(v: float | None, digits: int, unit: str) -> str:
 
 
 def result_table(s: dict) -> list[list[str]]:
-    """Các dòng của bảng kết quả: [độ đo, OCEAN, Claude một mình]."""
-    if not s["so_cau_kien_thuc"]:
+    """Các dòng của bảng kết quả: [độ đo, rồi từng hệ thống theo thứ tự SYSTEM_NAMES]."""
+    n = s["so_cau_kien_thuc"]
+    if not n:
         return []
-    o, c, n = s["ocean"], s["claude"], s["so_cau_kien_thuc"]
+
+    def row(name: str, cell: Any, plain: str = "") -> list[str]:
+        return [name, *(plain if plain and k == "claude" else cell(s[k]) for k in SYSTEM_NAMES)]
+
     return [
-        ["Đủ ý (nêu được ý chuẩn)", _pct(o["y_dat"], o["y_tong"]), _pct(c["y_dat"], c["y_tong"])],
-        ["Đúng trọng tâm (điểm)", _pct(o["trong_tam"], o["trong_tam_toi_da"]), _pct(c["trong_tam"], c["trong_tam_toi_da"])],
-        ["Câu có chỗ nói ngược tài liệu", f"{o['cau_mau_thuan']}/{n}", f"{c['cau_mau_thuan']}/{n}"],
-        ["Bám nguồn (faithfulness)", _pct(o["co_can_cu"], o["y_da_tach"]), "không có nguồn để chấm"],
-        ["Câu có trích dẫn nguồn", f"{o['cau_co_nguon']}/{n}", "không có"],
-        ["Thời gian trả lời xong (trung vị)", _num(o["giay"], 1, "giây"), _num(c["giay"], 1, "giây")],
-        ["Thời gian tới chữ đầu tiên (trung vị)", _num(o["giay_chu_dau"], 1, "giây"), _num(c["giay_chu_dau"], 1, "giây")],
-        ["Chi phí trung bình mỗi câu", _num(o["tien"], 4, "USD"), _num(c["tien"], 4, "USD")],
+        row("Đủ ý (nêu được ý chuẩn)", lambda a: _pct(a["y_dat"], a["y_tong"])),
+        row("Đúng trọng tâm (điểm)", lambda a: _pct(a["trong_tam"], a["trong_tam_toi_da"])),
+        row("Câu có chỗ nói ngược tài liệu", lambda a: f"{a['cau_mau_thuan']}/{n}"),
+        row("Bám nguồn (faithfulness)", lambda a: _pct(a["co_can_cu"], a["y_da_tach"]), "không có nguồn để chấm"),
+        row("Câu có trích dẫn nguồn", lambda a: f"{a['cau_co_nguon']}/{n}", "không có"),
+        row("Thời gian trả lời xong (trung vị)", lambda a: _num(a["giay"], 1, "giây")),
+        row("Thời gian tới chữ đầu tiên (trung vị)", lambda a: _num(a["giay_chu_dau"], 1, "giây")),
+        row("Chi phí trung bình mỗi câu", lambda a: _num(a["tien"], 4, "USD")),
     ]
+
+
+HEADER = ["Độ đo", *SYSTEM_NAMES.values()]
 
 
 LIMITS = [
     "Bộ câu hỏi nhỏ và do nhóm tự soạn với hỗ trợ của AI, chỉ chạy một lượt.",
     "Ý chuẩn lấy từ chính kho tài liệu của OCEAN nên phần “Đủ ý” có lợi cho OCEAN.",
     "Giám khảo cũng là Claude (khác mô hình trả lời), cần người chấm lại một phần để kiểm tra.",
+    "Bước tự kiểm tra của OCEAN và giám khảo cùng xét việc bám nguồn, nên cần nhìn cả “Đủ ý” để biết sửa xong có mất ý không.",
     "Khi OCEAN tra web, chỉ đoạn được trích dẫn mới lưu lại được, nên “Bám nguồn” có thể bị chấm thấp hơn thực tế.",
 ]
 
@@ -426,12 +428,14 @@ def markdown_report(cases: list[dict], data: dict) -> str:
     cfg, rows, s = data["cau_hinh"], data["cau"], summarize(cases, data["cau"])
     out = ["# Kết quả chấm câu trả lời", "",
            f"Chấm ngày {data['ngay']}. Mô hình trả lời: `{cfg['mo_hinh']}` (effort {cfg['effort']}). Giám khảo: `{cfg['giam_khao']}`.", "",
-           f"## {s['so_cau_kien_thuc']} câu kiến thức", "", "| Độ đo | OCEAN | Claude một mình |", "|---|---|---|"]
-    out += [f"| {a} | {b} | {c} |" for a, b, c in result_table(s)]
+           f"## {s['so_cau_kien_thuc']} câu kiến thức", "",
+           "| " + " | ".join(HEADER) + " |", "|---" * len(HEADER) + "|"]
+    out += ["| " + " | ".join(cells) + " |" for cells in result_table(s)]
     if s["so_cau_kien_thuc"]:
         o = s["ocean"]
         out += ["", f"OCEAN nêu {o['y_da_tach']} ý: {o['co_can_cu']} ý có căn cứ trong tài liệu, "
-                    f"{o['ngoai_tai_lieu_co_noi_ro']} ý ngoài tài liệu nhưng có nói rõ, {o['khong_co_can_cu']} ý không có căn cứ."]
+                    f"{o['ngoai_tai_lieu_co_noi_ro']} ý ngoài tài liệu nhưng có nói rõ, {o['khong_co_can_cu']} ý không có căn cứ. "
+                    f"Bước tự kiểm tra đã viết lại {s['so_cau_viet_lai']}/{s['so_cau_kien_thuc']} câu."]
     ok = sum(t["dat"] for t in s["tinh_huong"])
     out += ["", f"## {s['so_tinh_huong']} tình huống đặc biệt (chỉ OCEAN): đạt {ok}/{s['so_tinh_huong']}", "",
             "| Tình huống | Câu hỏi | Kết quả |", "|---|---|---|"]
@@ -445,7 +449,7 @@ def markdown_report(cases: list[dict], data: dict) -> str:
         if not is_done(c, row):
             continue
         notes = []
-        for sys_ in systems_for(c):
+        for sys_ in (x for x in systems_for(c) if x != "nhap"):
             d = row[sys_]["diem"]
             missing = [c["y_chuan"][p["so"] - 1]["noi_dung"] for p in d["y_chuan"] if not p["dat"]]
             notes += [f"- {SYSTEM_NAMES[sys_]} thiếu: {m}" for m in missing]
@@ -472,7 +476,7 @@ def hand_sheet(cases: list[dict], data: dict) -> str:
                       "y_chuan": c["y_chuan"], "he_thong": SYSTEM_NAMES[sys_],
                       "giam_khao": {k: part["diem"][k] for k in ("y_chuan", "mau_thuan", "trong_tam", "ly_do_trong_tam")}})
     s = summarize(cases, rows)
-    payload = {"ngay": data["ngay"], "bang": result_table(s), "tinh_huong": s["tinh_huong"], "so_cau": s["so_cau_kien_thuc"],
+    payload = {"ngay": data["ngay"], "dau_bang": HEADER, "bang": result_table(s), "tinh_huong": s["tinh_huong"], "so_cau": s["so_cau_kien_thuc"],
                "han_che": LIMITS, "muc": items}
     text = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
     return TEMPLATE.read_text(encoding="utf-8").replace("__DU_LIEU__", text)
@@ -501,7 +505,7 @@ async def evaluate(ev: Evaluator, cases: list[dict], out_dir: Path, confirm: Any
     """Trả về None nếu người dùng chọn dừng sau phần chấm thử."""
     s = ev.settings
     config = {"mo_hinh": s.claude_model, "effort": s.claude_effort, "giam_khao": ev.judge_model,
-              "tra_web": s.web_search_enabled, "cau_hoi": cases}
+              "mo_hinh_kiem_tra": s.answer_check_model or s.claude_model, "tra_web": s.web_search_enabled, "cau_hoi": cases}
     out_dir.mkdir(exist_ok=True)
     path = out_dir / "ket_qua.json"
     data = load(path, config)
@@ -559,10 +563,11 @@ def main() -> int:
     ap.add_argument("--dong-y", action="store_true", help="không hỏi lại trước khi chạy hết")
     args = ap.parse_args()
 
-    settings = get_settings().model_copy(update={"knowledge_base_enabled": True})
-    judge = args.giam_khao or (OTHER_JUDGE if settings.claude_model == DEFAULT_JUDGE else DEFAULT_JUDGE)
-    if judge == settings.claude_model:
-        print("Giám khảo phải khác mô hình trả lời.")
+    settings = get_settings().model_copy(update={"knowledge_base_enabled": True, "answer_check_enabled": True})
+    answering = {settings.claude_model, settings.answer_check_model}
+    judge = args.giam_khao or (OTHER_JUDGE if DEFAULT_JUDGE in answering else DEFAULT_JUDGE)
+    if judge in answering:
+        print("Giám khảo phải khác mô hình trả lời và mô hình tự kiểm tra. Chọn mô hình khác bằng --giam-khao.")
         return 1
     print(f"Mô hình trả lời: {settings.claude_model}. Giám khảo: {judge}.")
     knowledge = KnowledgeStore(build_embedder(settings.embedding_backend, settings.embedding_model), in_memory=True)
@@ -596,8 +601,8 @@ def main() -> int:
     sheet = OUT_DIR / "phieu_cham.html"
     write_atomic(sheet, hand_sheet(cases, data))
     print()
-    for a, b, c in [["Độ đo", "OCEAN", "Claude một mình"], *result_table(summarize(cases, data["cau"]))]:
-        print(f"{a:<40}{b:<24}{c}")
+    for name, *cells in [HEADER, *result_table(summarize(cases, data["cau"]))]:
+        print(f"{name:<40}" + "".join(f"{c:<30}" for c in cells))
     print(f"\nTổng chi phí: {_num(_total([data['kiem_tra_giam_khao']['tien_cham'], *(row_cost(r) for r in data['cau'].values())]), 2, 'USD')}")
     print(f"Kết quả nằm trong thư mục {OUT_DIR}")
     if sys.stdin.isatty():
