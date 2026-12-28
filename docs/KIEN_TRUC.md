@@ -38,7 +38,7 @@ flowchart TB
 ```
 
 ## 3. Luồng xử lý một lượt hỏi (per-turn cycle)
-Theo mô hình **Fetch → Prepare → Invoke → Upload** (bài Context Engineering), thêm bước **Reflect** trước khi lưu (mục 4.7):
+Theo mô hình **Fetch → Prepare → Invoke → Upload** (bài Context Engineering), thêm bước **Reflect** trước khi lưu (mục 4.9):
 
 ```mermaid
 sequenceDiagram
@@ -144,7 +144,7 @@ Bộ nhớ dài hạn dùng **lược đồ khoá cố định** thay vì văn b
 - **Email**: người dùng nhập email, nhận mã OTP 6 số (hết hạn sau 10 phút, sai tối đa 5 lần, gửi lại sau 60 giây, tối đa 10 mã mỗi 24 giờ cho một tài khoản; chỉ lưu SHA-256 của mã, log không ghi mã khi gửi thật). Chỉ email đã xác minh mới nhận nhắc lịch, tránh gửi thư tới địa chỉ của người khác.
 - **Bộ nhắc** (`ReminderService`): một tác vụ asyncio chạy cùng backend, mỗi phút một lần. Thuốc: tới giờ uống (trễ tối đa 30 phút) thì gom mọi thuốc cùng giờ của mọi hồ sơ trong tài khoản vào một email. Tái khám: 8:00 ngày hôm trước và 6:30 sáng ngày tái khám. Mỗi nhắc nhở có khoá riêng (ví dụ `med:<id>:<ngày>:<giờ>`) lưu trong `reminders_sent`, nên không gửi trùng kể cả khi khởi động lại; gửi lỗi thì chưa đánh dấu để phút sau thử lại. Giờ tính theo `TIMEZONE`.
 
-### 4.7 Tự kiểm tra câu trả lời (Reflection)
+### 4.9 Tự kiểm tra câu trả lời (Reflection)
 Theo vòng Action → Reflection → Correction của bài Agentic AI, làm trong `verify.py` và `HealthAgent._reflect`:
 1. Trả lời xong, một lần gọi Claude riêng (structured output) tách câu trả lời thành từng ý và đối chiếu với các đoạn tài liệu trợ lý đã đọc: có căn cứ, ngoài tài liệu nhưng đã nói rõ, không thấy, hoặc trái tài liệu.
 2. Có ý không thấy hoặc trái tài liệu thì agent viết lại một lần, được tra thêm (tối đa 3 bước).
