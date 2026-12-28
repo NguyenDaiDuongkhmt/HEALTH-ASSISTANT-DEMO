@@ -287,7 +287,7 @@ def main() -> None:
     if reranked:
         out += ["", f"## Rerank (cùng {vn(min(RERANK_QUESTIONS, len(tests)))} câu chọn ngẫu nhiên)", ""] + table("Cấu hình", reranked)
     if ms:
-        out += ["", "## Thời gian thêm mỗi câu (CPU, trung vị)", ""] + [f"- {n}: {t:.0f} ms" for n, t in ms]
+        out += ["## Thời gian thêm mỗi câu (CPU, trung vị)", ""] + [f"- {n}: {t:.0f} ms" for n, t in ms]
     md = "\n".join(out).rstrip() + "\n"
     print(md)
     if args.out:

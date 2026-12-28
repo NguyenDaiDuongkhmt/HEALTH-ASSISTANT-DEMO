@@ -172,7 +172,10 @@ Theo vòng Action → Reflection → Correction của bài Agentic AI, làm tron
 - **Truy xuất trên bộ dữ liệu công khai** (`scripts/eval_vimedaqa.py`), dùng làm số liệu chính: 2.213 câu trong tập test của [ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), tìm trong 17.957 đoạn, mỗi câu có một đoạn chuẩn. Đo Recall@1/3/5 và MRR@10 với câu có dấu, không dấu và gõ sai. Kết quả ở [so_sanh_vimedaqa.md](so_sanh_vimedaqa.md):
   - Lưu thêm bản không dấu đưa Recall@5 của BM25 với câu không dấu từ 22,1% lên 88,4%, đổi lại câu có dấu giảm từ 89,6% xuống 87,4%.
   - Hybrid đang dùng (BM25 + vector hashing) thua BM25: Recall@1 50,8% so với 66,7%.
-  - Thay hashing bằng E5 thì Hybrid đạt 73,8% với câu có dấu nhưng chỉ 19,0% với câu không dấu. Chưa đưa vào ứng dụng.
+  - Thay hashing bằng E5 thì Hybrid đạt 73,8% với câu có dấu nhưng chỉ 19,0% với câu không dấu.
+  - Chọn theo kiểu gõ (câu có dấu dùng Hybrid với E5, câu không dấu dùng BM25) cho MRR@10 trung bình 0,765, so với 0,585 của bản đang dùng.
+  - Thêm rerank (đo trên 1.000 câu chọn ngẫu nhiên): câu có dấu tăng Recall@1 từ 74,0% lên 79,7%, câu không dấu giảm Recall@5 từ 80,6% xuống 61,4%, chậm thêm khoảng 0,5 giây mỗi câu trên CPU.
+  - E5, rerank và cách chọn theo kiểu gõ mới là thử nghiệm, chưa đưa vào ứng dụng.
   - Bộ này chỉ dùng để đo, không nạp vào kho của ứng dụng: khoảng một phần ba là bài về dược liệu và trang tải không ghi giấy phép.
 - **Truy xuất trên kho của ứng dụng** (`scripts/eval_retrieval.py`): 51 câu hỏi gán nhãn tài liệu liên quan; so sánh BM25, vector, hybrid bằng Hit@k, Recall@k, MRR, nDCG@k. Kết quả hiện tại ở [eval_retrieval.md](eval_retrieval.md). Nên chạy lại với `EMBEDDING_BACKEND=sentence-transformers` để có số liệu cho embedding ngữ nghĩa thật.
 - **So sánh cấu hình trên kho của ứng dụng** (`scripts/eval_compare.py`): 6 cấu hình BM25/vector/hybrid trên câu có dấu, không dấu và gõ sai chính tả; độ dài đoạn; có hoặc không ghép tiêu đề. Kết quả ở [so_sanh_cau_hinh.md](so_sanh_cau_hinh.md). Bộ câu nhỏ nên chênh lệch giữa các cách tìm chưa đáng tin; dùng để chọn độ dài đoạn.

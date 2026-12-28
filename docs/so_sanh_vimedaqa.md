@@ -2,9 +2,9 @@
 
 Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), bản `1b36d77`; Tran và cộng sự, [ViMedAQA](https://aclanthology.org/2024.acl-srw.31/), ACL 2024 SRW. Nội dung gốc từ youmed.vn. Tạo bằng `python -m scripts.eval_vimedaqa`, không gọi LLM.
 
-- 44.228 câu hỏi (đã bỏ câu có đoạn văn trống). 17.957 đoạn văn duy nhất. 1.935 bài viết.
+- 44.228 câu hỏi (đã bỏ câu có đoạn văn trống), 17.957 đoạn văn duy nhất, 1.935 bài viết.
 - Kho gồm mọi đoạn văn; đo trên 2.213 câu của tập test. Mỗi câu có đúng 1 đoạn chuẩn.
-- Đoạn dài trung vị 89 từ, có 54 đoạn dài hơn 512 từ.
+- Đoạn dài trung vị 89 từ, có 54 đoạn dài hơn 512 từ. 37% số đoạn không nhắc tới tên bài (tên bệnh, thuốc, bộ phận cơ thể hoặc dược liệu).
 - Sai số do chọn mẫu tối đa khoảng ±2.1 điểm phần trăm (khoảng tin cậy 95%).
 - Đoạn khác cũng trả lời được câu hỏi vẫn bị tính là sai, nên điểm có thể thấp hơn thực tế.
 - E5 là `intfloat/multilingual-e5-small`; rerank là `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, chấm lại 10 đoạn đầu.
@@ -13,10 +13,10 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 
 | Chủ đề | Số đoạn | Số câu thử |
 |---|---|---|
-| Bộ phận cơ thể | 1783 | 247 |
-| Bệnh | 5936 | 783 |
-| Thuốc | 4317 | 489 |
-| Dược liệu | 5921 | 694 |
+| Bộ phận cơ thể | 1.783 | 247 |
+| Bệnh | 5.936 | 783 |
+| Thuốc | 4.317 | 489 |
+| Dược liệu | 5.921 | 694 |
 
 ## Tổng hợp MRR@10
 
@@ -28,6 +28,9 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 | C4. Vector hashing | 0.487 | 0.487 | 0.380 | 0.451 |
 | C5. Hybrid = C2 + C4 | 0.633 | 0.491 | 0.525 | 0.550 |
 | C6. Hybrid = C3 + C4 (đang dùng) | 0.621 | 0.624 | 0.509 | 0.585 |
+| C7. Vector E5 | 0.804 | 0.126 | 0.633 | 0.521 |
+| C8. Hybrid = C3 + C7 | 0.826 | 0.472 | 0.704 | 0.667 |
+| C9. Tự chọn: có dấu dùng C8, không dấu dùng C3 | 0.826 | 0.765 | 0.704 | 0.765 |
 
 ## Có dấu
 
@@ -39,6 +42,9 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 | C4. Vector hashing | 39.8% | 54.7% | 60.1% | 0.487 |
 | C5. Hybrid = C2 + C4 | 51.7% | 69.6% | 78.9% | 0.633 |
 | C6. Hybrid = C3 + C4 (đang dùng) | 50.8% | 68.7% | 76.5% | 0.621 |
+| C7. Vector E5 | 71.6% | 87.9% | 92.2% | 0.804 |
+| C8. Hybrid = C3 + C7 | 73.8% | 90.0% | 94.8% | 0.826 |
+| C9. Tự chọn: có dấu dùng C8, không dấu dùng C3 | 73.8% | 90.0% | 94.8% | 0.826 |
 
 ## Không dấu
 
@@ -50,6 +56,9 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 | C4. Vector hashing | 39.8% | 54.7% | 60.1% | 0.487 |
 | C5. Hybrid = C2 + C4 | 40.6% | 55.5% | 62.2% | 0.491 |
 | C6. Hybrid = C3 + C4 (đang dùng) | 51.1% | 68.6% | 77.3% | 0.624 |
+| C7. Vector E5 | 7.4% | 15.2% | 19.8% | 0.126 |
+| C8. Hybrid = C3 + C7 | 19.0% | 69.9% | 81.1% | 0.472 |
+| C9. Tự chọn: có dấu dùng C8, không dấu dùng C3 | 67.8% | 83.3% | 88.4% | 0.765 |
 
 ## Gõ sai chính tả
 
@@ -61,6 +70,9 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 | C4. Vector hashing | 30.2% | 42.8% | 48.6% | 0.380 |
 | C5. Hybrid = C2 + C4 | 41.0% | 58.7% | 67.6% | 0.525 |
 | C6. Hybrid = C3 + C4 (đang dùng) | 39.9% | 57.2% | 65.4% | 0.509 |
+| C7. Vector E5 | 52.9% | 70.2% | 77.8% | 0.633 |
+| C8. Hybrid = C3 + C7 | 59.8% | 79.1% | 85.4% | 0.704 |
+| C9. Tự chọn: có dấu dùng C8, không dấu dùng C3 | 59.8% | 79.1% | 85.4% | 0.704 |
 
 ## Ghép tiêu đề vào đoạn
 
@@ -89,3 +101,22 @@ Nguồn: [tmnam20/ViMedAQA](https://huggingface.co/datasets/tmnam20/ViMedAQA), b
 | C4. Vector hashing | 47.4% | 44.7% | 35.0% | 34.9% |
 | C5. Hybrid = C2 + C4 | 59.1% | 56.4% | 46.4% | 47.4% |
 | C6. Hybrid = C3 + C4 (đang dùng) | 59.1% | 56.6% | 43.1% | 46.8% |
+| C7. Vector E5 | 67.6% | 64.5% | 75.3% | 78.5% |
+| C8. Hybrid = C3 + C7 | 70.0% | 71.0% | 74.4% | 78.0% |
+| C9. Tự chọn: có dấu dùng C8, không dấu dùng C3 | 70.0% | 71.0% | 74.4% | 78.0% |
+
+## Rerank (cùng 1.000 câu chọn ngẫu nhiên)
+
+| Cấu hình | Recall@1 | Recall@3 | Recall@5 | MRR@10 |
+|---|---|---|---|---|
+| Có dấu, C3. BM25, thêm bản không dấu | 64.9% | 80.4% | 86.1% | 0.737 |
+| Có dấu, C8. Hybrid = C3 + C7 | 74.0% | 89.7% | 94.3% | 0.826 |
+| Có dấu, C10. C8 + Rerank | 79.7% | 91.8% | 94.7% | 0.861 |
+| Không dấu, C3. BM25, thêm bản không dấu | 65.7% | 82.4% | 87.5% | 0.751 |
+| Không dấu, C8. Hybrid = C3 + C7 | 18.9% | 68.0% | 80.6% | 0.465 |
+| Không dấu, C10. C8 + Rerank | 20.7% | 42.4% | 61.4% | 0.380 |
+
+## Thời gian thêm mỗi câu (CPU, trung vị)
+
+- Vector E5 cho câu hỏi: 7 ms
+- Rerank 10 đoạn: 537 ms
